@@ -26,26 +26,6 @@ export function mountPortfolioModule(container, state, ui, onStateChange, onRese
     });
   });
 
-  const form = container.querySelector("#addTxForm");
-  if (form) {
-    form.addEventListener("submit", (e) => {
-      e.preventDefault();
-      const fd = new FormData(form);
-      const asset = String(fd.get("asset"));
-      const meta = state.assets.find((a) => a.id === asset);
-      state.positions.push({
-        date: String(fd.get("date")),
-        asset,
-        type: fd.get("type") === "VENTE" ? "VENTE" : "ACHAT",
-        qty: Math.max(0.0001, Number(fd.get("qty")) || 0),
-        price: Math.max(0.0001, Number(fd.get("price")) || 0),
-        fx: meta?.fxToEur ?? 1,
-        fee: Math.max(0, Number(fd.get("fee")) || 0)
-      });
-      onStateChange();
-    });
-  }
-
   const csvInput = container.querySelector("#csvOpsInput");
   if (csvInput) {
     csvInput.addEventListener("change", (e) => {
@@ -63,7 +43,6 @@ export function mountPortfolioModule(container, state, ui, onStateChange, onRese
     });
   }
 
-  // Édition directe des frais (toujours en EUR)
   container.querySelectorAll("[data-edit-fee]").forEach((input) => {
     input.addEventListener("change", (e) => {
       const idx = Number(e.target.dataset.editFee);
@@ -73,7 +52,6 @@ export function mountPortfolioModule(container, state, ui, onStateChange, onRese
     });
   });
 
-  // Suppression d'une opération
   container.querySelectorAll("[data-del-tx]").forEach((btn) => {
     btn.addEventListener("click", (e) => {
       const idx = Number(e.target.dataset.delTx);
@@ -83,12 +61,10 @@ export function mountPortfolioModule(container, state, ui, onStateChange, onRese
     });
   });
 
-  // Reset du journal vers l'état initial
   container.querySelector("#btnResetJournal")?.addEventListener("click", () => {
     if (typeof onReset === "function") onReset();
   });
 
-  // Exports & déclencheur import CSV
   container.querySelector("#btnExportOpsCsv")?.addEventListener("click", () => {
     exportPositionsToCsv(state.positions);
   });
@@ -100,18 +76,75 @@ export function mountPortfolioModule(container, state, ui, onStateChange, onRese
   });
 }
 
-function filterByRange(timeline, range) {
-  if (!timeline.length || range === "All") return timeline;
-  const last = new Date(`${timeline[timeline.length - 1].date}T00:00:00Z`);
-  const cutoff = new Date(last);
-  if (range === "YTD") cutoff.setUTCMonth(0, 1);
-  else if (range === "1A") cutoff.setUTCFullYear(last.getUTCFullYear() - 1);
-  else if (range === "1M") cutoff.setUTCMonth(last.getUTCMonth() - 1);
-  else if (range === "1S") cutoff.setUTCDate(last.getUTCDate() - 7);
+function toIsoDate(d) {
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()))
+    .toISOString()
+    .slice(0, 10);
+}
 
-  const cutoffIso = cutoff.toISOString().slice(0, 10);
-  const filtered = timeline.filter((pt) => pt.date >= cutoffIso);
-  return filtered.length ? filtered : timeline;
+function sampleTimeline(timeline, range) {
+  if (!timeline.length) return [];
+
+  const lookup = (isoDate) => {
+    let found = null;
+    for (const pt of timeline) {
+      if (pt.date <= isoDate) found = pt;
+      else break;
+    }
+    return found || { date: isoDate, investedEur: 0, valueEur: 0, pnlEur: 0 };
+  };
+
+  const endIso = timeline[timeline.length - 1].date;
+  const endDate = new Date(`${endIso}T00:00:00Z`);
+
+  // 1S : exactement 7 points (1 par jour sur les 7 derniers jours)
+  if (range === "1S") {
+    const pts = [];
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(endDate);
+      d.setUTCDate(endDate.getUTCDate() - i);
+      const iso = toIsoDate(d);
+      const src = lookup(iso);
+      pts.push({ ...src, date: iso });
+    }
+    return pts;
+  }
+
+  // 1A : exactement 12 points (1 par mois sur les 12 derniers mois)
+  if (range === "1A") {
+    const pts = [];
+    for (let i = 11; i >= 0; i--) {
+      const d = new Date(Date.UTC(endDate.getUTCFullYear(), endDate.getUTCMonth() - i, 1));
+      const iso = i === 0 ? endIso : toIsoDate(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)));
+      const src = lookup(iso);
+      pts.push({ ...src, date: iso.slice(0, 7) });
+    }
+    return pts;
+  }
+
+  // 1M : ~30 points journaliers
+  if (range === "1M") {
+    const cutoff = new Date(endDate);
+    cutoff.setUTCDate(endDate.getUTCDate() - 29);
+    const cutoffIso = toIsoDate(cutoff);
+    return timeline.filter((pt) => pt.date >= cutoffIso);
+  }
+
+  // YTD : depuis le 1er janvier (échantillonné par mois si > 45 jours)
+  if (range === "YTD") {
+    const ytdStart = `${endDate.getUTCFullYear()}-01-01`;
+    const filtered = timeline.filter((pt) => pt.date >= ytdStart);
+    if (filtered.length <= 45) return filtered;
+    const byMonth = new Map();
+    for (const pt of filtered) byMonth.set(pt.date.slice(0, 7), pt);
+    return [...byMonth.values()];
+  }
+
+  // All : par mois si > 60 jours, sinon journalier
+  if (timeline.length <= 60) return timeline;
+  const byMonth = new Map();
+  for (const pt of timeline) byMonth.set(pt.date.slice(0, 7), pt);
+  return [...byMonth.values()];
 }
 
 function drawChart(timeline, ui) {
@@ -122,7 +155,7 @@ function drawChart(timeline, ui) {
     chartInstance = null;
   }
 
-  const points = filterByRange(timeline, ui.range);
+  const points = sampleTimeline(timeline, ui.range);
   const styles = getComputedStyle(document.documentElement);
   const accent = styles.getPropertyValue("--accent").trim() || "#2563eb";
   const muted = styles.getPropertyValue("--text-muted").trim() || "#64748b";
@@ -140,7 +173,7 @@ function drawChart(timeline, ui) {
           backgroundColor: "rgba(37, 99, 235, 0.08)",
           fill: true,
           borderWidth: 2.5,
-          pointRadius: points.length > 60 ? 0 : 2,
+          pointRadius: points.length <= 35 ? 3 : 0,
           tension: 0.15
         },
         {
@@ -173,11 +206,7 @@ function drawChart(timeline, ui) {
       scales: {
         x: {
           grid: { display: false },
-          ticks: {
-            color: muted,
-            autoSkip: true,
-            maxTicksLimit: 10
-          }
+          ticks: { color: muted, autoSkip: true, maxTicksLimit: 12 }
         },
         y: {
           grid: { color: border },
