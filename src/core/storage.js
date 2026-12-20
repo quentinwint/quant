@@ -8,7 +8,8 @@ export function loadPortfolioState(defaults) {
     const parsed = JSON.parse(raw);
     return {
       assets: Array.isArray(parsed.assets) && parsed.assets.length ? parsed.assets : defaults.assets,
-      positions: Array.isArray(parsed.positions) ? parsed.positions : defaults.positions
+      positions: Array.isArray(parsed.positions) ? parsed.positions : defaults.positions,
+      priceHistory: parsed.priceHistory && typeof parsed.priceHistory === "object" ? parsed.priceHistory : {}
     };
   } catch {
     return structuredClone(defaults);
@@ -33,7 +34,9 @@ export function parseOperationsCsv(text, assets) {
     const cols = lines[i].split(sep).map((c) => c.trim().replace(/^"|"$/g, ""));
     if (cols.length < 5) continue;
     const rawCode = (cols[1] || "").toUpperCase();
-    const matched = assets.find((a) => a.id.toUpperCase() === rawCode || (a.isin && a.isin.toUpperCase() === rawCode));
+    const matched = assets.find(
+      (a) => a.id.toUpperCase() === rawCode || (a.isin && a.isin.toUpperCase() === rawCode)
+    );
     const type = (cols[2] || "ACHAT").toUpperCase().includes("V") ? "VENTE" : "ACHAT";
     const qty = Math.abs(parseFloat((cols[3] || "0").replace(",", "."))) || 0;
     const price = Math.abs(parseFloat((cols[4] || "0").replace(",", "."))) || 0;
@@ -44,4 +47,27 @@ export function parseOperationsCsv(text, assets) {
     }
   }
   return ops;
+}
+
+export function exportPositionsToCsv(positions) {
+  const header = "date,actif,sens,quantite,prix,fx,frais";
+  const rows = positions.map((p) =>
+    [p.date, p.asset, p.type, p.qty, p.price, p.fx ?? 1, p.fee ?? 0].join(",")
+  );
+  downloadBlob("quantlab-operations.csv", [header, ...rows].join("\n"), "text/csv;charset=utf-8;");
+}
+
+export function exportStateToJson(state) {
+  downloadBlob("quantlab-state.json", JSON.stringify(state, null, 2), "application/json");
+}
+
+function downloadBlob(filename, content, mime) {
+  const url = URL.createObjectURL(new Blob([content], { type: mime }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
 }
