@@ -5,7 +5,7 @@ import { renderPortfolioView } from "./view.js";
 
 let chartInstance = null;
 
-export function mountPortfolioModule(container, state, ui, onStateChange) {
+export function mountPortfolioModule(container, state, ui, onStateChange, onReset) {
   const priceHistory = state.priceHistory || {};
   const summary = computePortfolioSummary(state.positions, state.assets, priceHistory);
   renderPortfolioView(container, summary, ui, state.assets, state.positions);
@@ -15,14 +15,14 @@ export function mountPortfolioModule(container, state, ui, onStateChange) {
   container.querySelectorAll("[data-range]").forEach((btn) => {
     btn.addEventListener("click", () => {
       ui.range = btn.dataset.range;
-      mountPortfolioModule(container, state, ui, onStateChange);
+      mountPortfolioModule(container, state, ui, onStateChange, onReset);
     });
   });
 
   container.querySelectorAll("[data-mode]").forEach((btn) => {
     btn.addEventListener("click", () => {
       ui.mode = btn.dataset.mode;
-      mountPortfolioModule(container, state, ui, onStateChange);
+      mountPortfolioModule(container, state, ui, onStateChange, onReset);
     });
   });
 
@@ -63,7 +63,7 @@ export function mountPortfolioModule(container, state, ui, onStateChange) {
     });
   }
 
-  // Édition directe des frais d'une opération
+  // Édition directe des frais (toujours en EUR)
   container.querySelectorAll("[data-edit-fee]").forEach((input) => {
     input.addEventListener("change", (e) => {
       const idx = Number(e.target.dataset.editFee);
@@ -83,6 +83,11 @@ export function mountPortfolioModule(container, state, ui, onStateChange) {
     });
   });
 
+  // Reset du journal vers l'état initial
+  container.querySelector("#btnResetJournal")?.addEventListener("click", () => {
+    if (typeof onReset === "function") onReset();
+  });
+
   // Exports & déclencheur import CSV
   container.querySelector("#btnExportOpsCsv")?.addEventListener("click", () => {
     exportPositionsToCsv(state.positions);
@@ -97,13 +102,15 @@ export function mountPortfolioModule(container, state, ui, onStateChange) {
 
 function filterByRange(timeline, range) {
   if (!timeline.length || range === "All") return timeline;
-  const last = new Date(timeline[timeline.length - 1].date);
+  const last = new Date(`${timeline[timeline.length - 1].date}T00:00:00Z`);
   const cutoff = new Date(last);
-  if (range === "YTD") cutoff.setMonth(0, 1);
-  else if (range === "1A") cutoff.setFullYear(last.getFullYear() - 1);
-  else if (range === "1M") cutoff.setMonth(last.getMonth() - 1);
-  else if (range === "1S") cutoff.setDate(last.getDate() - 7);
-  const filtered = timeline.filter((pt) => new Date(pt.date) >= cutoff);
+  if (range === "YTD") cutoff.setUTCMonth(0, 1);
+  else if (range === "1A") cutoff.setUTCFullYear(last.getUTCFullYear() - 1);
+  else if (range === "1M") cutoff.setUTCMonth(last.getUTCMonth() - 1);
+  else if (range === "1S") cutoff.setUTCDate(last.getUTCDate() - 7);
+
+  const cutoffIso = cutoff.toISOString().slice(0, 10);
+  const filtered = timeline.filter((pt) => pt.date >= cutoffIso);
   return filtered.length ? filtered : timeline;
 }
 
@@ -133,27 +140,49 @@ function drawChart(timeline, ui) {
           backgroundColor: "rgba(37, 99, 235, 0.08)",
           fill: true,
           borderWidth: 2.5,
-          pointRadius: 3,
-          tension: 0.2
+          pointRadius: points.length > 60 ? 0 : 2,
+          tension: 0.15
         },
         {
           label: "Capital investi (EUR)",
           data: points.map((p) => p.investedEur),
           borderColor: muted,
+          backgroundColor: "transparent",
+          fill: false,
           borderDash: [5, 5],
           borderWidth: 1.5,
           pointRadius: 0,
-          tension: 0.2
+          tension: 0.15
         }
       ]
     },
     options: {
       responsive: true,
       maintainAspectRatio: false,
-      plugins: { legend: { position: "bottom" } },
+      interaction: { mode: "index", intersect: false },
+      plugins: {
+        legend: {
+          position: "bottom",
+          labels: {
+            usePointStyle: true,
+            pointStyle: "line",
+            boxWidth: 24
+          }
+        }
+      },
       scales: {
-        x: { grid: { display: false }, ticks: { color: muted } },
-        y: { grid: { color: border }, ticks: { color: muted } }
+        x: {
+          grid: { display: false },
+          ticks: {
+            color: muted,
+            autoSkip: true,
+            maxTicksLimit: 10
+          }
+        },
+        y: {
+          grid: { color: border },
+          ticks: { color: muted }
+        }
       }
     }
   });

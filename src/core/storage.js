@@ -71,3 +71,9 @@ function downloadBlob(filename, content, mime) {
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
 }
+
+export function resetPortfolioState(defaults) {
+  const fresh = structuredClone(defaults);
+  savePortfolioState(fresh);
+  return fresh;
+}

@@ -1,6 +1,9 @@
 // src/app/main.js
-import { loadPortfolioState, savePortfolioState } from "../core/storage.js";
+import { loadPortfolioState, resetPortfolioState, savePortfolioState } from "../core/storage.js";
 import { mountPortfolioModule } from "../modules/portfolio/index.js";
+import { refreshMarketPrices } from "../services/marketFeed.js";
+
+const WORKER_URL = ""; // Renseigne ici l'URL de ton Worker Cloudflare quand il est déployé
 
 const DEFAULT_STATE = {
   assets: [
@@ -22,19 +25,25 @@ const DEFAULT_STATE = {
     { date: "2026-08-31", asset: "IEVL", type: "ACHAT", qty: 18, price: 13.99, fx: 1.00, fee: 0 },
     { date: "2026-08-31", asset: "XDEV", type: "ACHAT", qty: 3, price: 72.86, fx: 1.00, fee: 0 },
     { date: "2026-12-18", asset: "ANT", type: "ACHAT", qty: 4, price: 95.525, fx: 0.93, fee: 0 }
-  ]
+  ],
+  priceHistory: {}
 };
 
-const state = loadPortfolioState(DEFAULT_STATE);
+let state = loadPortfolioState(DEFAULT_STATE);
 
 const ui = {
   theme: localStorage.getItem("ql_theme") || "dark",
   range: "All",
   mode: "value",
-  fmtEur: (v) => new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" }).format(v),
-  fmtNative: (v, ccy) => new Intl.NumberFormat("fr-FR", { style: "currency", currency: ccy || "EUR" }).format(v),
-  fmtPct: (v) => `${(v * 100).toFixed(2)} %`
+  fmtEur: (v) => new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" }).format(Number.isFinite(v) ? v : 0),
+  fmtNative: (v, ccy) => new Intl.NumberFormat("fr-FR", { style: "currency", currency: ccy || "EUR" }).format(Number.isFinite(v) ? v : 0),
+  fmtPct: (v) => `${((Number.isFinite(v) ? v : 0) * 100).toFixed(2)} %`
 };
+
+function handleReset() {
+  state = resetPortfolioState(DEFAULT_STATE);
+  mount();
+}
 
 function mount() {
   document.documentElement.setAttribute("data-theme", ui.theme);
@@ -52,10 +61,16 @@ function mount() {
     </div>
   `;
 
-  mountPortfolioModule(document.getElementById("viewHost"), state, ui, () => {
-    savePortfolioState(state);
-    mount();
-  });
+  mountPortfolioModule(
+    document.getElementById("viewHost"),
+    state,
+    ui,
+    () => {
+      savePortfolioState(state);
+      mount();
+    },
+    handleReset
+  );
 
   document.getElementById("themeBtn").addEventListener("click", () => {
     ui.theme = ui.theme === "dark" ? "light" : "dark";
@@ -64,4 +79,14 @@ function mount() {
   });
 }
 
+async function syncPrices() {
+  const res = await refreshMarketPrices(state, WORKER_URL);
+  if (res.updated > 0) {
+    savePortfolioState(state);
+    mount();
+  }
+}
+
 mount();
+syncPrices();
+setInterval(syncPrices, 300_000);

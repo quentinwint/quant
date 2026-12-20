@@ -1,7 +1,10 @@
 // src/modules/portfolio/view.js
 export function renderPortfolioView(container, data, ui, assets = [], positions = []) {
-  const { totalEur, pnlEur, pnlPct, twr = 0, mwrAnnual = 0, holdings } = data;
+  const { totalEur, pnlEur, pnlPct, twr = 0, mwrAnnual = 0, risk = {}, holdings } = data;
   const isPos = pnlEur >= 0;
+  const volAnn = risk.volatilityAnn ?? 0;
+  const maxDd = risk.maxDrawdown ?? 0;
+  const sharpeLike = risk.sharpeLike ?? 0;
 
   container.innerHTML = `
     <div class="card">
@@ -18,14 +21,34 @@ export function renderPortfolioView(container, data, ui, assets = [], positions 
           <p class="hero-delta ${isPos ? "pos" : "neg"}">
             ${isPos ? "↗" : "↘"} ${ui.fmtPct(pnlPct)} (${isPos ? "+" : ""}${ui.fmtEur(pnlEur)})
           </p>
-          <p class="hero-label" style="margin-top:6px;">
-            TWR : <strong>${ui.fmtPct(twr)}</strong> · MWR / TRI (ann.) : <strong>${ui.fmtPct(mwrAnnual)}</strong>
-          </p>
         </div>
 
         <div class="segmented" role="tablist">
           <button class="${ui.mode === "value" ? "active" : ""}" data-mode="value">Valeur</button>
           <button class="${ui.mode === "pnl" ? "active" : ""}" data-mode="pnl">Profit / perte</button>
+        </div>
+      </div>
+
+      <div class="kpi-strip" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:10px; margin-bottom:16px;">
+        <div style="background:var(--bg-subtle); border-radius:10px; padding:10px 12px;">
+          <div class="hero-label">TWR</div>
+          <div style="font-weight:700; font-variant-numeric:tabular-nums;">${ui.fmtPct(twr)}</div>
+        </div>
+        <div style="background:var(--bg-subtle); border-radius:10px; padding:10px 12px;">
+          <div class="hero-label">MWR / TRI (ann.)</div>
+          <div style="font-weight:700; font-variant-numeric:tabular-nums;">${ui.fmtPct(mwrAnnual)}</div>
+        </div>
+        <div style="background:var(--bg-subtle); border-radius:10px; padding:10px 12px;">
+          <div class="hero-label">Volatilité (ann.)</div>
+          <div style="font-weight:700; font-variant-numeric:tabular-nums;">${ui.fmtPct(volAnn)}</div>
+        </div>
+        <div style="background:var(--bg-subtle); border-radius:10px; padding:10px 12px;">
+          <div class="hero-label">Max Drawdown</div>
+          <div class="neg" style="font-weight:700; font-variant-numeric:tabular-nums;">-${ui.fmtPct(maxDd)}</div>
+        </div>
+        <div style="background:var(--bg-subtle); border-radius:10px; padding:10px 12px;">
+          <div class="hero-label">Ratio Rend./Vol.</div>
+          <div style="font-weight:700; font-variant-numeric:tabular-nums;">${sharpeLike.toFixed(2)}</div>
         </div>
       </div>
 
@@ -89,12 +112,13 @@ export function renderJournalCard(positions, assets, ui) {
       <div class="hero-top" style="margin-bottom:12px;">
         <div>
           <h2 style="margin:0; font-size:17px;">Journal d'opérations</h2>
-          <p class="hero-label" style="margin-top:2px;">${positions.length} opération(s) · Frais éditables inline</p>
+          <p class="hero-label" style="margin-top:2px;">${positions.length} opération(s) · Frais en EUR éditables inline</p>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
           <button type="button" class="range-btn active" id="btnExportOpsCsv">Export CSV</button>
           <button type="button" class="range-btn active" id="btnExportStateJson">Export JSON</button>
           <button type="button" class="range-btn active" id="btnImportCsvTrigger">Import CSV</button>
+          <button type="button" class="range-btn neg" id="btnResetJournal">Reset</button>
           <input type="file" id="csvOpsInput" accept=".csv,.txt" style="display:none" />
         </div>
       </div>
@@ -109,7 +133,7 @@ export function renderJournalCard(positions, assets, ui) {
               <th class="num">Qté</th>
               <th class="num">Prix</th>
               <th class="num">FX</th>
-              <th class="num">Frais</th>
+              <th class="num">Frais (€)</th>
               <th></th>
             </tr>
           </thead>
