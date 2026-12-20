@@ -15,8 +15,9 @@ export function computePortfolioSummary(positions, assets) {
       fxToEur: 1,
       currentPrice: tx.price
     };
+
     const fxTx = Number.isFinite(tx.fx) ? tx.fx : (meta.fxToEur ?? 1);
-    const fxNow = meta.fxToEur ?? fxTx;
+    const fxNow = Number.isFinite(meta.fxToEur) ? meta.fxToEur : fxTx;
     const priceNow = Number.isFinite(meta.currentPrice) ? meta.currentPrice : tx.price;
 
     if (!acc.has(tx.asset)) {
@@ -52,17 +53,31 @@ export function computePortfolioSummary(positions, assets) {
       netInvestedEur -= proceedsNative * fxTx;
     }
 
-    const valNow = [...acc.values()].reduce((s, x) => s + x.qty * x.priceNow * x.fxNow, 0);
-    timeline.push({
-      date: tx.date,
-      investedEur: Math.max(0, netInvestedEur),
-      valueEur: valNow,
-      pnlEur: valNow - Math.max(0, netInvestedEur)
-    });
+    // Agrégation stricte par date pour éviter les doublons sur l'axe des abscisses
+    const valNow = [...acc.values()].reduce(
+      (s, x) => s + x.qty * x.priceNow * x.fxNow,
+      0
+    );
+    const investedNow = Math.max(0, netInvestedEur);
+    const lastPt = timeline[timeline.length - 1];
+
+    if (lastPt && lastPt.date === tx.date) {
+      lastPt.investedEur = investedNow;
+      lastPt.valueEur = valNow;
+      lastPt.pnlEur = valNow - investedNow;
+    } else {
+      timeline.push({
+        date: tx.date,
+        investedEur: investedNow,
+        valueEur: valNow,
+        pnlEur: valNow - investedNow
+      });
+    }
   }
 
   let totalEur = 0;
   let totalCostEur = 0;
+
   const holdings = [...acc.values()]
     .filter((h) => h.qty > 1e-6)
     .map((h) => {
