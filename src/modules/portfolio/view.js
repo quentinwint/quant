@@ -1,6 +1,6 @@
 // src/modules/portfolio/view.js
-export function renderPortfolioView(container, data, ui) {
-  const { totalEur, costEur, pnlEur, pnlPct, holdings, series } = data;
+export function renderPortfolioView(container, data, ui, assets = [], positions = []) {
+  const { totalEur, pnlEur, pnlPct, twr = 0, mwrAnnual = 0, holdings } = data;
   const isPos = pnlEur >= 0;
 
   container.innerHTML = `
@@ -17,6 +17,9 @@ export function renderPortfolioView(container, data, ui) {
           <h1 class="hero-value">${ui.fmtEur(totalEur)}</h1>
           <p class="hero-delta ${isPos ? "pos" : "neg"}">
             ${isPos ? "↗" : "↘"} ${ui.fmtPct(pnlPct)} (${isPos ? "+" : ""}${ui.fmtEur(pnlEur)})
+          </p>
+          <p class="hero-label" style="margin-top:6px;">
+            TWR : <strong>${ui.fmtPct(twr)}</strong> · MWR / TRI (ann.) : <strong>${ui.fmtPct(mwrAnnual)}</strong>
           </p>
         </div>
 
@@ -70,6 +73,72 @@ export function renderPortfolioView(container, data, ui) {
                 </td>
               </tr>
             `).join("")}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    ${renderJournalCard(positions, assets, ui)}
+  `;
+}
+
+export function renderJournalCard(positions, assets, ui) {
+  const assetMap = new Map(assets.map((a) => [a.id, a]));
+  return `
+    <div class="card">
+      <div class="hero-top" style="margin-bottom:12px;">
+        <div>
+          <h2 style="margin:0; font-size:17px;">Journal d'opérations</h2>
+          <p class="hero-label" style="margin-top:2px;">${positions.length} opération(s) · Frais éditables inline</p>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" class="range-btn active" id="btnExportOpsCsv">Export CSV</button>
+          <button type="button" class="range-btn active" id="btnExportStateJson">Export JSON</button>
+          <button type="button" class="range-btn active" id="btnImportCsvTrigger">Import CSV</button>
+          <input type="file" id="csvOpsInput" accept=".csv,.txt" style="display:none" />
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Sens</th>
+              <th>Actif</th>
+              <th class="num">Qté</th>
+              <th class="num">Prix</th>
+              <th class="num">FX</th>
+              <th class="num">Frais</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            ${positions.map((tx, idx) => {
+              const ccy = assetMap.get(tx.asset)?.currency || "EUR";
+              return `
+                <tr>
+                  <td>${tx.date}</td>
+                  <td><span class="${tx.type === "ACHAT" ? "pos" : "neg"}" style="font-weight:600;">${tx.type}</span></td>
+                  <td><strong>${tx.asset}</strong></td>
+                  <td class="num">${tx.qty}</td>
+                  <td class="num">${ui.fmtNative(tx.price, ccy)}</td>
+                  <td class="num">${(tx.fx ?? 1).toFixed(2)}</td>
+                  <td class="num">
+                    <input
+                      type="number"
+                      step="0.1"
+                      min="0"
+                      value="${(Number(tx.fee) || 0).toFixed(2)}"
+                      data-edit-fee="${idx}"
+                      style="width:74px; text-align:right; background:var(--bg-subtle); color:var(--text-main); border:1px solid var(--border); border-radius:6px; padding:4px 6px;"
+                    />
+                  </td>
+                  <td class="num">
+                    <button type="button" class="range-btn neg" data-del-tx="${idx}" title="Supprimer">✕</button>
+                  </td>
+                </tr>`;
+            }).join("")}
           </tbody>
         </table>
       </div>

@@ -1,13 +1,14 @@
 // src/modules/portfolio/index.js
 import { computePortfolioSummary } from "../../core/math.js";
-import { parseOperationsCsv } from "../../core/storage.js";
+import { exportPositionsToCsv, exportStateToJson, parseOperationsCsv } from "../../core/storage.js";
 import { renderPortfolioView } from "./view.js";
 
 let chartInstance = null;
 
 export function mountPortfolioModule(container, state, ui, onStateChange) {
-  const summary = computePortfolioSummary(state.positions, state.assets);
-  renderPortfolioView(container, summary, ui, state.assets);
+  const priceHistory = state.priceHistory || {};
+  const summary = computePortfolioSummary(state.positions, state.assets, priceHistory);
+  renderPortfolioView(container, summary, ui, state.assets, state.positions);
 
   drawChart(summary.timeline, ui);
 
@@ -61,6 +62,37 @@ export function mountPortfolioModule(container, state, ui, onStateChange) {
       reader.readAsText(file);
     });
   }
+
+  // Édition directe des frais d'une opération
+  container.querySelectorAll("[data-edit-fee]").forEach((input) => {
+    input.addEventListener("change", (e) => {
+      const idx = Number(e.target.dataset.editFee);
+      if (!state.positions[idx]) return;
+      state.positions[idx].fee = Math.max(0, Number(e.target.value) || 0);
+      onStateChange();
+    });
+  });
+
+  // Suppression d'une opération
+  container.querySelectorAll("[data-del-tx]").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      const idx = Number(e.target.dataset.delTx);
+      if (idx < 0 || idx >= state.positions.length) return;
+      state.positions.splice(idx, 1);
+      onStateChange();
+    });
+  });
+
+  // Exports & déclencheur import CSV
+  container.querySelector("#btnExportOpsCsv")?.addEventListener("click", () => {
+    exportPositionsToCsv(state.positions);
+  });
+  container.querySelector("#btnExportStateJson")?.addEventListener("click", () => {
+    exportStateToJson(state);
+  });
+  container.querySelector("#btnImportCsvTrigger")?.addEventListener("click", () => {
+    container.querySelector("#csvOpsInput")?.click();
+  });
 }
 
 function filterByRange(timeline, range) {
