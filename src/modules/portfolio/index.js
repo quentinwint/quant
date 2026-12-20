@@ -1,0 +1,128 @@
+// src/modules/portfolio/index.js
+import { computePortfolioSummary } from "../../core/math.js";
+import { parseOperationsCsv } from "../../core/storage.js";
+import { renderPortfolioView } from "./view.js";
+
+let chartInstance = null;
+
+export function mountPortfolioModule(container, state, ui, onStateChange) {
+  const summary = computePortfolioSummary(state.positions, state.assets);
+  renderPortfolioView(container, summary, ui, state.assets);
+
+  drawChart(summary.timeline, ui);
+
+  container.querySelectorAll("[data-range]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      ui.range = btn.dataset.range;
+      mountPortfolioModule(container, state, ui, onStateChange);
+    });
+  });
+
+  container.querySelectorAll("[data-mode]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      ui.mode = btn.dataset.mode;
+      mountPortfolioModule(container, state, ui, onStateChange);
+    });
+  });
+
+  const form = container.querySelector("#addTxForm");
+  if (form) {
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const fd = new FormData(form);
+      const asset = String(fd.get("asset"));
+      const meta = state.assets.find((a) => a.id === asset);
+      state.positions.push({
+        date: String(fd.get("date")),
+        asset,
+        type: fd.get("type") === "VENTE" ? "VENTE" : "ACHAT",
+        qty: Math.max(0.0001, Number(fd.get("qty")) || 0),
+        price: Math.max(0.0001, Number(fd.get("price")) || 0),
+        fx: meta?.fxToEur ?? 1,
+        fee: Math.max(0, Number(fd.get("fee")) || 0)
+      });
+      onStateChange();
+    });
+  }
+
+  const csvInput = container.querySelector("#csvOpsInput");
+  if (csvInput) {
+    csvInput.addEventListener("change", (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const imported = parseOperationsCsv(String(reader.result || ""), state.assets);
+        if (imported.length) {
+          state.positions.push(...imported);
+          onStateChange();
+        }
+      };
+      reader.readAsText(file);
+    });
+  }
+}
+
+function filterByRange(timeline, range) {
+  if (!timeline.length || range === "All") return timeline;
+  const last = new Date(timeline[timeline.length - 1].date);
+  const cutoff = new Date(last);
+  if (range === "YTD") cutoff.setMonth(0, 1);
+  else if (range === "1A") cutoff.setFullYear(last.getFullYear() - 1);
+  else if (range === "1M") cutoff.setMonth(last.getMonth() - 1);
+  else if (range === "1S") cutoff.setDate(last.getDate() - 7);
+  const filtered = timeline.filter((pt) => new Date(pt.date) >= cutoff);
+  return filtered.length ? filtered : timeline;
+}
+
+function drawChart(timeline, ui) {
+  const canvas = document.getElementById("pfLineChart");
+  if (!canvas || !window.Chart) return;
+  if (chartInstance) {
+    chartInstance.destroy();
+    chartInstance = null;
+  }
+
+  const points = filterByRange(timeline, ui.range);
+  const styles = getComputedStyle(document.documentElement);
+  const accent = styles.getPropertyValue("--accent").trim() || "#2563eb";
+  const muted = styles.getPropertyValue("--text-muted").trim() || "#64748b";
+  const border = styles.getPropertyValue("--border").trim() || "#e5e7eb";
+
+  chartInstance = new window.Chart(canvas.getContext("2d"), {
+    type: "line",
+    data: {
+      labels: points.map((p) => p.date),
+      datasets: [
+        {
+          label: ui.mode === "pnl" ? "Profit / perte (EUR)" : "Valeur (EUR)",
+          data: points.map((p) => (ui.mode === "pnl" ? p.pnlEur : p.valueEur)),
+          borderColor: accent,
+          backgroundColor: "rgba(37, 99, 235, 0.08)",
+          fill: true,
+          borderWidth: 2.5,
+          pointRadius: 3,
+          tension: 0.2
+        },
+        {
+          label: "Capital investi (EUR)",
+          data: points.map((p) => p.investedEur),
+          borderColor: muted,
+          borderDash: [5, 5],
+          borderWidth: 1.5,
+          pointRadius: 0,
+          tension: 0.2
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { position: "bottom" } },
+      scales: {
+        x: { grid: { display: false }, ticks: { color: muted } },
+        y: { grid: { color: border }, ticks: { color: muted } }
+      }
+    }
+  });
+}
