@@ -54,7 +54,7 @@ export function computeRiskMetrics(timeline) {
       const prev = timeline[i - 1];
       const flow = safeNum(pt.cashFlowEur, 0);
       const base = prev.valueEur + flow;
-      if (base > 1e-6) {
+      if (base > 1e-6 && prev.valueEur > 1e-6) {
         const r = (pt.valueEur - base) / base;
         if (Number.isFinite(r) && r > -0.95 && r < 5) returns.push(r);
       }
@@ -68,14 +68,14 @@ export function computeRiskMetrics(timeline) {
   const mean = returns.reduce((s, r) => s + r, 0) / returns.length;
   const variance =
     returns.reduce((s, r) => s + Math.pow(r - mean, 2), 0) / (returns.length - 1);
-  const volatilityAnn = Math.sqrt(variance) * Math.sqrt(252);
+  const volatilityAnn = Math.sqrt(Math.max(0, variance)) * Math.sqrt(252);
   const annReturn = mean * 252;
-  const sharpeLike = volatilityAnn > 1e-6 ? annReturn / volatilityAnn : 0;
+  const sharpeLike = volatilityAnn > 1e-4 ? annReturn / volatilityAnn : 0;
 
   return {
     volatilityAnn,
     maxDrawdown: Math.abs(maxDrawdown),
-    sharpeLike
+    sharpeLike: Number.isFinite(sharpeLike) ? Math.max(-10, Math.min(10, sharpeLike)) : 0
   };
 }
 
@@ -89,7 +89,7 @@ export function computeTWRSeries(timeline) {
     if (i > 0) {
       const prev = timeline[i - 1];
       const base = prev.valueEur + safeNum(curr.cashFlowEur, 0);
-      if (base > 1e-6) {
+      if (base > 1e-6 && prev.valueEur > 1e-6) {
         const r = (curr.valueEur - base) / base;
         if (Number.isFinite(r) && r > -0.99 && r < 5) {
           chain *= 1 + r;
@@ -112,7 +112,7 @@ export function computeTWR(timeline) {
 export function computeMWR(positions, assets, currentValueEur, asOfDateStr) {
   if (!positions.length || currentValueEur <= 0) return 0;
   const assetMap = new Map(assets.map((a) => [a.id, a]));
-  const sorted = [...positions].sort((a, b) => a.date.localeCompare(b.date));
+  const sorted = [...positions].sort((a, b) => String(a.date).localeCompare(String(b.date)));
   const t0 = new Date(`${sorted[0].date}T00:00:00Z`).getTime();
   const tEnd = new Date(`${asOfDateStr}T00:00:00Z`).getTime();
   const MS_PER_YEAR = 365.25 * 86400000;
@@ -134,7 +134,7 @@ export function computeMWR(positions, assets, currentValueEur, asOfDateStr) {
   });
 
   const totalYears = Math.max(0.01, (tEnd - t0) / MS_PER_YEAR);
-  flows.push({ yr: totalYears, cf: currentValueEur });
+  flows.push({ yr: totalYears, cf: Math.max(0, safeNum(currentValueEur, 0)) });
 
   let r = 0.08;
   for (let iter = 0; iter < 60; iter++) {
@@ -155,7 +155,7 @@ export function computeMWR(positions, assets, currentValueEur, asOfDateStr) {
 
 export function computePortfolioSummary(positions, assets, priceHistory = {}) {
   const assetMap = new Map(assets.map((a) => [a.id, a]));
-  const sorted = [...positions].sort((a, b) => a.date.localeCompare(b.date));
+  const sorted = [...positions].sort((a, b) => String(a.date).localeCompare(String(b.date)));
 
   const txByDate = new Map();
   for (const tx of sorted) {
@@ -232,9 +232,15 @@ export function computePortfolioSummary(positions, assets, priceHistory = {}) {
       } else {
         const soldRatio = h.qty > 0 ? Math.min(1, qty / h.qty) : 0;
         const proceedsEur = Math.max(0, qty * price * fxTx - feeEur);
-        h.costNative = Math.max(0, h.costNative * (1 - soldRatio));
-        h.costEur = Math.max(0, h.costEur * (1 - soldRatio));
         h.qty = Math.max(0, h.qty - qty);
+        if (h.qty <= 1e-9 || soldRatio >= 1) {
+          h.qty = 0;
+          h.costNative = 0;
+          h.costEur = 0;
+        } else {
+          h.costNative = Math.max(0, h.costNative * (1 - soldRatio));
+          h.costEur = Math.max(0, h.costEur * (1 - soldRatio));
+        }
         netInvestedEur -= proceedsEur;
         dayCashFlowEur -= proceedsEur;
       }
