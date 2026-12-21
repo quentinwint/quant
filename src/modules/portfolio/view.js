@@ -1,10 +1,23 @@
 // src/modules/portfolio/view.js
 export function renderPortfolioView(container, data, ui, assets = [], positions = [], meta = {}) {
-  const { totalEur, pnlEur, pnlPct, twr = 0, mwrAnnual = 0, risk = {}, holdings } = data;
+  const {
+    totalEur,
+    costEur = 0,
+    totalFeesEur = 0,
+    pnlEur,
+    pnlPct,
+    twr = 0,
+    risk = {},
+    holdings
+  } = data;
+
   const isPos = pnlEur >= 0;
   const volAnn = risk.volatilityAnn ?? 0;
-  const maxDd = risk.maxDrawdown ?? 0;
   const sharpeLike = risk.sharpeLike ?? 0;
+  const riskLabel = sharpeLike >= 1 ? "Strong" : sharpeLike >= 0.5 ? "Moderate" : "Low";
+  const priceContribPp = (twr * 100).toFixed(2);
+  const costEurNeg = totalFeesEur > 0 ? -totalFeesEur : 0;
+
   const syncLabel = meta.lastPriceSync
     ? `Sync : ${new Date(meta.lastPriceSync).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}`
     : "Cours locaux";
@@ -13,7 +26,7 @@ export function renderPortfolioView(container, data, ui, assets = [], positions 
     <div class="card">
       <div class="range-bar" style="justify-content:space-between; align-items:center;">
         <div style="display:flex; flex-wrap:wrap; gap:6px;">
-          ${["All", "YTD", "1A", "1M", "1S"].map((r) => `
+          ${["All", "YTD", "1A", "MTD", "1M", "1S", "1J"].map((r) => `
             <button class="range-btn ${ui.range === r ? "active" : ""}" data-range="${r}">${r}</button>
           `).join("")}
         </div>
@@ -35,36 +48,57 @@ export function renderPortfolioView(container, data, ui, assets = [], positions 
         </div>
 
         <div class="segmented" role="tablist">
-          <button class="${ui.mode === "value" ? "active" : ""}" data-mode="value">Valeur</button>
-          <button class="${ui.mode === "pnl" ? "active" : ""}" data-mode="pnl">Profit / perte</button>
-        </div>
-      </div>
-
-      <div class="kpi-strip" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:10px; margin-bottom:16px;">
-        <div style="background:var(--bg-subtle); border-radius:10px; padding:10px 12px;">
-          <div class="hero-label">TWR</div>
-          <div style="font-weight:700; font-variant-numeric:tabular-nums;">${ui.fmtPct(twr)}</div>
-        </div>
-        <div style="background:var(--bg-subtle); border-radius:10px; padding:10px 12px;">
-          <div class="hero-label">MWR / TRI (ann.)</div>
-          <div style="font-weight:700; font-variant-numeric:tabular-nums;">${ui.fmtPct(mwrAnnual)}</div>
-        </div>
-        <div style="background:var(--bg-subtle); border-radius:10px; padding:10px 12px;">
-          <div class="hero-label">Volatilité (ann.)</div>
-          <div style="font-weight:700; font-variant-numeric:tabular-nums;">${ui.fmtPct(volAnn)}</div>
-        </div>
-        <div style="background:var(--bg-subtle); border-radius:10px; padding:10px 12px;">
-          <div class="hero-label">Max Drawdown</div>
-          <div class="neg" style="font-weight:700; font-variant-numeric:tabular-nums;">-${ui.fmtPct(maxDd)}</div>
-        </div>
-        <div style="background:var(--bg-subtle); border-radius:10px; padding:10px 12px;">
-          <div class="hero-label">Ratio Rend./Vol.</div>
-          <div style="font-weight:700; font-variant-numeric:tabular-nums;">${sharpeLike.toFixed(2)}</div>
+          <button class="${ui.mode === "value" ? "active" : ""}" data-mode="value">Value</button>
+          <button class="${ui.mode === "pnl" ? "active" : ""}" data-mode="pnl">Profit/loss</button>
+          <button class="${ui.mode === "performance" ? "active" : ""}" data-mode="performance">Performance</button>
         </div>
       </div>
 
       <div class="chart-wrap">
         <canvas id="pfLineChart"></canvas>
+      </div>
+    </div>
+
+    <div class="kpi-matrix">
+      <div class="kpi-cell">
+        <div class="kpi-title">Portfolio performance</div>
+        <div class="kpi-main ${twr >= 0 ? "pos" : "neg"}">${ui.fmtPct(twr)}</div>
+        <div class="kpi-sub ${isPos ? "pos" : "neg"}">${isPos ? "+" : ""}${ui.fmtEur(pnlEur)}</div>
+      </div>
+      <div class="kpi-cell">
+        <div class="kpi-title">Volatility</div>
+        <div class="kpi-main">${ui.fmtPct(volAnn)}</div>
+        <div class="kpi-sub" style="color:var(--text-muted);">Annualisée</div>
+      </div>
+      <div class="kpi-cell">
+        <div class="kpi-title">Risk-adjusted return</div>
+        <div class="kpi-main">${sharpeLike.toFixed(2)}</div>
+        <div class="kpi-sub" style="color:var(--text-muted); text-decoration:underline; text-decoration-style:dotted;">${riskLabel}</div>
+      </div>
+      <div class="kpi-cell">
+        <div class="kpi-title">Active return</div>
+        <div class="kpi-main" style="color:var(--text-muted);">—</div>
+        <div class="kpi-sub" style="color:var(--text-muted);">Benchmark non défini</div>
+      </div>
+      <div class="kpi-cell">
+        <div class="kpi-title">Net invested capital</div>
+        <div class="kpi-main">${ui.fmtEur(costEur)}</div>
+        <div class="kpi-sub" style="color:var(--text-muted);">Coût net</div>
+      </div>
+      <div class="kpi-cell">
+        <div class="kpi-title">Price contribution</div>
+        <div class="kpi-main ${twr >= 0 ? "pos" : "neg"}">${twr >= 0 ? "+" : ""}${priceContribPp} pp</div>
+        <div class="kpi-sub ${isPos ? "pos" : "neg"}">${isPos ? "+" : ""}${ui.fmtEur(pnlEur)}</div>
+      </div>
+      <div class="kpi-cell">
+        <div class="kpi-title">Income contribution</div>
+        <div class="kpi-main">0 pp</div>
+        <div class="kpi-sub" style="color:var(--text-muted);">${ui.fmtEur(0)}</div>
+      </div>
+      <div class="kpi-cell">
+        <div class="kpi-title">Cost contribution</div>
+        <div class="kpi-main">0 pp</div>
+        <div class="kpi-sub ${costEurNeg < 0 ? "neg" : ""}" style="${costEurNeg === 0 ? "color:var(--text-muted);" : ""}">${ui.fmtEur(costEurNeg)}</div>
       </div>
     </div>
 
@@ -292,4 +326,3 @@ export function renderJournalCard(positions, assets, ui) {
     </div>
   `;
 }
-

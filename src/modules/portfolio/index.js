@@ -34,12 +34,10 @@ export function mountPortfolioModule(
     });
   });
 
-  // Bouton manuel de rechargement des prix
   container.querySelector("#btnRefreshPrices")?.addEventListener("click", () => {
     if (typeof onRefreshPrices === "function") onRefreshPrices();
   });
 
-  // Modale de détail au clic sur un investissement
   const openAssetModal = (assetId) => {
     const holding = summary.holdings.find((h) => h.id === assetId);
     if (!holding) return;
@@ -82,6 +80,33 @@ export function mountPortfolioModule(
 
   container.querySelectorAll("[data-asset-id]").forEach((row) => {
     row.addEventListener("click", () => openAssetModal(row.dataset.assetId));
+  });
+
+  container.querySelector("#addTxForm")?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.currentTarget);
+    const asset = String(fd.get("asset"));
+    const metaAsset = state.assets.find((a) => a.id === asset);
+    state.positions.push({
+      date: String(fd.get("date")),
+      asset,
+      type: fd.get("type") === "VENTE" ? "VENTE" : "ACHAT",
+      qty: Math.max(0.0001, Number(fd.get("qty")) || 0),
+      price: Math.max(0.0001, Number(fd.get("price")) || 0),
+      fx: metaAsset?.fxToEur ?? 1,
+      fee: Math.max(0, Number(fd.get("fee")) || 0)
+    });
+    onStateChange();
+  });
+
+  container.querySelector("#btnSavePortfolio")?.addEventListener("click", (e) => {
+    const btn = e.currentTarget;
+    onStateChange();
+    const originalText = btn.textContent;
+    btn.textContent = "✓ Sauvegardé";
+    setTimeout(() => {
+      btn.textContent = originalText;
+    }, 1500);
   });
 
   const csvInput = container.querySelector("#csvOpsInput");
@@ -132,36 +157,6 @@ export function mountPortfolioModule(
   container.querySelector("#btnImportCsvTrigger")?.addEventListener("click", () => {
     container.querySelector("#csvOpsInput")?.click();
   });
-
-    // Ajout d'une nouvelle transaction
-  container.querySelector("#addTxForm")?.addEventListener("submit", (e) => {
-    e.preventDefault();
-    const fd = new FormData(e.currentTarget);
-    const asset = String(fd.get("asset"));
-    const metaAsset = state.assets.find((a) => a.id === asset);
-    state.positions.push({
-      date: String(fd.get("date")),
-      asset,
-      type: fd.get("type") === "VENTE" ? "VENTE" : "ACHAT",
-      qty: Math.max(0.0001, Number(fd.get("qty")) || 0),
-      price: Math.max(0.0001, Number(fd.get("price")) || 0),
-      fx: metaAsset?.fxToEur ?? 1,
-      fee: Math.max(0, Number(fd.get("fee")) || 0)
-    });
-    onStateChange();
-  });
-
-  // Bouton Sauvegarder avec confirmation visuelle
-  container.querySelector("#btnSavePortfolio")?.addEventListener("click", (e) => {
-    const btn = e.currentTarget;
-    onStateChange();
-    const originalText = btn.textContent;
-    btn.textContent = "✓ Sauvegardé";
-    setTimeout(() => {
-      btn.textContent = originalText;
-    }, 1500);
-  });
-
 }
 
 function toIsoDate(d) {
@@ -170,67 +165,22 @@ function toIsoDate(d) {
     .slice(0, 10);
 }
 
-function sampleTimeline(timeline, range) {
-  if (!timeline.length) return [];
-
-  const lookup = (isoDate) => {
-    let found = null;
-    for (const pt of timeline) {
-      if (pt.date <= isoDate) found = pt;
-      else break;
-    }
-    return found || { date: isoDate, investedEur: 0, valueEur: 0, pnlEur: 0 };
-  };
-
+function filterDailyByRange(timeline, range) {
+  if (!timeline.length || range === "All") return timeline;
   const endIso = timeline[timeline.length - 1].date;
   const endDate = new Date(`${endIso}T00:00:00Z`);
+  const cutoff = new Date(endDate);
 
-  if (range === "1S") {
-    const pts = [];
-    for (let i = 6; i >= 0; i--) {
-      const d = new Date(endDate);
-      d.setUTCDate(endDate.getUTCDate() - i);
-      const iso = toIsoDate(d);
-      const src = lookup(iso);
-      pts.push({ ...src, date: iso });
-    }
-    return pts;
-  }
+  if (range === "YTD") cutoff.setUTCMonth(0, 1);
+  else if (range === "1A") cutoff.setUTCFullYear(endDate.getUTCFullYear() - 1);
+  else if (range === "MTD") cutoff.setUTCDate(1);
+  else if (range === "1M") cutoff.setUTCDate(endDate.getUTCDate() - 30);
+  else if (range === "1S") cutoff.setUTCDate(endDate.getUTCDate() - 7);
+  else if (range === "1J") cutoff.setUTCDate(endDate.getUTCDate() - 1);
 
-  if (range === "1A") {
-    const pts = [];
-    for (let i = 11; i >= 0; i--) {
-      const d = new Date(Date.UTC(endDate.getUTCFullYear(), endDate.getUTCMonth() - i, 1));
-      const iso =
-        i === 0
-          ? endIso
-          : toIsoDate(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)));
-      const src = lookup(iso);
-      pts.push({ ...src, date: iso.slice(0, 7) });
-    }
-    return pts;
-  }
-
-  if (range === "1M") {
-    const cutoff = new Date(endDate);
-    cutoff.setUTCDate(endDate.getUTCDate() - 29);
-    const cutoffIso = toIsoDate(cutoff);
-    return timeline.filter((pt) => pt.date >= cutoffIso);
-  }
-
-  if (range === "YTD") {
-    const ytdStart = `${endDate.getUTCFullYear()}-01-01`;
-    const filtered = timeline.filter((pt) => pt.date >= ytdStart);
-    if (filtered.length <= 45) return filtered;
-    const byMonth = new Map();
-    for (const pt of filtered) byMonth.set(pt.date.slice(0, 7), pt);
-    return [...byMonth.values()];
-  }
-
-  if (timeline.length <= 60) return timeline;
-  const byMonth = new Map();
-  for (const pt of timeline) byMonth.set(pt.date.slice(0, 7), pt);
-  return [...byMonth.values()];
+  const cutoffIso = toIsoDate(cutoff);
+  const filtered = timeline.filter((pt) => pt.date >= cutoffIso);
+  return filtered.length ? filtered : timeline;
 }
 
 function drawChart(timeline, ui) {
@@ -241,50 +191,88 @@ function drawChart(timeline, ui) {
     chartInstance = null;
   }
 
-  const points = sampleTimeline(timeline, ui.range);
+  // On conserve la granularité journalière pour le survol même en All / 1A
+  const points = filterDailyByRange(timeline, ui.range);
   const styles = getComputedStyle(document.documentElement);
   const accent = styles.getPropertyValue("--accent").trim() || "#2563eb";
   const muted = styles.getPropertyValue("--text-muted").trim() || "#64748b";
   const border = styles.getPropertyValue("--border").trim() || "#e5e7eb";
-  const isValueMode = ui.mode === "value";
+  const isPerfMode = ui.mode === "performance";
+  const isPnlMode = ui.mode === "pnl";
 
   const yScale = {
+    position: "right",
     grid: { color: border },
-    ticks: { color: muted }
+    ticks: {
+      color: muted,
+      callback: (v) =>
+        isPerfMode
+          ? `${v >= 0 ? "+" : ""}${Number(v).toFixed(0)}%`
+          : Math.abs(v) >= 1000
+            ? `${(v / 1000).toFixed(0)}k`
+            : `${v}`
+    }
   };
 
-  if (isValueMode) {
+  if (!isPerfMode && !isPnlMode) {
     yScale.beginAtZero = true;
     yScale.min = 0;
   }
+
+  const datasets = isPerfMode
+    ? [
+        {
+          label: "Portfolio performance",
+          data: points.map((p) => Number(((p.perfPct ?? 0) * 100).toFixed(2))),
+          borderColor: (ctx) => {
+            const v = ctx.parsed?.y ?? 0;
+            return v < 0 ? "#ef4444" : "#10b981";
+          },
+          segment: {
+            borderColor: (ctx) => {
+              const p0 = ctx.p0?.parsed?.y ?? 0;
+              const p1 = ctx.p1?.parsed?.y ?? 0;
+              return p0 < 0 || p1 < 0 ? "#ef4444" : "#10b981";
+            }
+          },
+          backgroundColor: "rgba(16, 185, 129, 0.08)",
+          fill: "origin",
+          borderWidth: 2,
+          pointRadius: 0,
+          pointHoverRadius: 4,
+          tension: 0.12
+        }
+      ]
+    : [
+        {
+          label: isPnlMode ? "Profit / loss (EUR)" : "Portfolio value",
+          data: points.map((p) => (isPnlMode ? p.pnlEur : p.valueEur)),
+          borderColor: accent,
+          backgroundColor: "rgba(37, 99, 235, 0.08)",
+          fill: true,
+          borderWidth: 2.2,
+          pointRadius: 0,
+          pointHoverRadius: 4,
+          tension: 0.12
+        },
+        {
+          label: "Net invested capital",
+          data: points.map((p) => p.investedEur),
+          borderColor: "#60a5fa",
+          backgroundColor: "transparent",
+          fill: false,
+          borderDash: [4, 4],
+          borderWidth: 1.5,
+          pointRadius: 0,
+          tension: 0.12
+        }
+      ];
 
   chartInstance = new window.Chart(canvas.getContext("2d"), {
     type: "line",
     data: {
       labels: points.map((p) => p.date),
-      datasets: [
-        {
-          label: isValueMode ? "Valeur (EUR)" : "Profit / perte (EUR)",
-          data: points.map((p) => (isValueMode ? p.valueEur : p.pnlEur)),
-          borderColor: accent,
-          backgroundColor: "rgba(37, 99, 235, 0.08)",
-          fill: true,
-          borderWidth: 2.5,
-          pointRadius: points.length <= 35 ? 3 : 0,
-          tension: 0.15
-        },
-        {
-          label: "Capital investi (EUR)",
-          data: points.map((p) => p.investedEur),
-          borderColor: muted,
-          backgroundColor: "transparent",
-          fill: false,
-          borderDash: [5, 5],
-          borderWidth: 1.5,
-          pointRadius: 0,
-          tension: 0.15
-        }
-      ]
+      datasets
     },
     options: {
       responsive: true,
@@ -298,12 +286,26 @@ function drawChart(timeline, ui) {
             pointStyle: "line",
             boxWidth: 24
           }
+        },
+        tooltip: {
+          callbacks: {
+            label: (ctx) => {
+              const val = Number(ctx.parsed.y ?? 0);
+              if (isPerfMode) {
+                return `${ctx.dataset.label} : ${val >= 0 ? "+" : ""}${val.toFixed(2)}%`;
+              }
+              return `${ctx.dataset.label} : ${new Intl.NumberFormat("fr-FR", {
+                style: "currency",
+                currency: "EUR"
+              }).format(val)}`;
+            }
+          }
         }
       },
       scales: {
         x: {
           grid: { display: false },
-          ticks: { color: muted, autoSkip: true, maxTicksLimit: 12 }
+          ticks: { color: muted, autoSkip: true, maxTicksLimit: 6 }
         },
         y: yScale
       }

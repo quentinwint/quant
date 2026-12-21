@@ -79,19 +79,34 @@ export function computeRiskMetrics(timeline) {
   };
 }
 
-export function computeTWR(timeline) {
-  if (!timeline || timeline.length < 2) return 0;
+export function computeTWRSeries(timeline) {
+  if (!timeline || !timeline.length) return [];
   let chain = 1.0;
-  for (let i = 1; i < timeline.length; i++) {
-    const prev = timeline[i - 1];
+  const out = [];
+
+  for (let i = 0; i < timeline.length; i++) {
     const curr = timeline[i];
-    const base = prev.valueEur + safeNum(curr.cashFlowEur, 0);
-    if (base > 1e-6) {
-      const r = (curr.valueEur - base) / base;
-      if (Number.isFinite(r) && r > -0.99) chain *= 1 + r;
+    if (i > 0) {
+      const prev = timeline[i - 1];
+      const base = prev.valueEur + safeNum(curr.cashFlowEur, 0);
+      if (base > 1e-6) {
+        const r = (curr.valueEur - base) / base;
+        if (Number.isFinite(r) && r > -0.99 && r < 5) {
+          chain *= 1 + r;
+        }
+      }
     }
+    out.push({
+      date: curr.date,
+      perfPct: chain - 1
+    });
   }
-  return chain - 1;
+  return out;
+}
+
+export function computeTWR(timeline) {
+  const series = computeTWRSeries(timeline);
+  return series.length ? series[series.length - 1].perfPct : 0;
 }
 
 export function computeMWR(positions, assets, currentValueEur, asOfDateStr) {
@@ -169,6 +184,7 @@ export function computePortfolioSummary(positions, assets, priceHistory = {}) {
   }
 
   let netInvestedEur = 0;
+  let totalFeesEur = 0;
   const timeline = [];
 
   let curDate = startDate;
@@ -184,8 +200,8 @@ export function computePortfolioSummary(positions, assets, priceHistory = {}) {
       const fxNow = safeNum(meta?.fxToEur, fxTx) || fxTx;
       const qty = Math.max(0, safeNum(tx.qty, 0));
       const price = Math.max(0, safeNum(tx.price, 0));
-      // Frais toujours ajoutés en EUR après conversion FX
       const feeEur = Math.max(0, safeNum(tx.fee, 0));
+      totalFeesEur += feeEur;
 
       if (!acc.has(tx.asset)) {
         acc.set(tx.asset, {
@@ -267,15 +283,21 @@ export function computePortfolioSummary(positions, assets, priceHistory = {}) {
     })
     .sort((a, b) => b.valEur - a.valEur);
 
+  const perfSeries = computeTWRSeries(timeline);
+  for (let i = 0; i < timeline.length; i++) {
+    timeline[i].perfPct = perfSeries[i]?.perfPct ?? 0;
+  }
+
   const pnlEur = totalEur - totalCostEur;
   const pnlPct = totalCostEur > 0 ? pnlEur / totalCostEur : 0;
-  const twr = computeTWR(timeline);
+  const twr = perfSeries.length ? perfSeries[perfSeries.length - 1].perfPct : 0;
   const mwrAnnual = computeMWR(sorted, assets, totalEur, today);
   const risk = computeRiskMetrics(timeline);
 
   return {
     totalEur,
     costEur: totalCostEur,
+    totalFeesEur,
     pnlEur,
     pnlPct,
     twr,
