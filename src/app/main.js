@@ -3,7 +3,7 @@ import { loadPortfolioState, resetPortfolioState, savePortfolioState } from "../
 import { mountPortfolioModule } from "../modules/portfolio/index.js";
 import { refreshMarketPrices } from "../services/marketFeed.js";
 
-const WORKER_URL = ""; // Renseigne ici l'URL de ton Worker Cloudflare quand il est déployé
+const WORKER_URL = "https://quantlab-market-proxy.<ton-sous-domaine>.workers.dev";
 
 const DEFAULT_STATE = {
   assets: [
@@ -26,7 +26,12 @@ const DEFAULT_STATE = {
     { date: "2026-08-31", asset: "XDEV", type: "ACHAT", qty: 3, price: 72.86, fx: 1.00, fee: 0 },
     { date: "2026-12-18", asset: "ANT", type: "ACHAT", qty: 4, price: 95.525, fx: 0.93, fee: 0 }
   ],
-  priceHistory: {}
+  priceHistory: {},
+  manualOverrides: {
+  SPCX: 107.0,
+  ANT: 95.525
+}
+
 };
 
 let state = loadPortfolioState(DEFAULT_STATE);
