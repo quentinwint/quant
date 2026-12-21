@@ -1,13 +1,17 @@
 // worker/index.js
-const CACHE_TTL_SECONDS = 60;
+const CACHE_TTL_SECONDS = 300; // 5 min pour limiter les appels
 
 const SYMBOL_MAP = {
-  IWDA: "IWDA.AS",
-  MSE: "MSE.PA",
-  JEDI: "JEDI.DE",
-  "5MVL": "5MVL.DE",
-  IEVL: "IEVL.DE",
-  XDEV: "XDEV.DE"
+  JEDI: "JEDI.PA",   // XPAR:JEDI
+  SPCX: "SPCX",      // XNAS:SPCX
+  MSE: "MSE.PA",     // XPAR:MSE
+  IWDA: "EUNL.DE",   // XFRA:EUNL
+  EUNL: "EUNL.DE",
+  ANT: "ANT",        // XNAS:ANT
+  "5MVL": "5MVL.DE", // XFRA:5MVL
+  IEVL: "CEMS.DE",   // XFRA:CEMS
+  CEMS: "CEMS.DE",
+  XDEV: "XDEV.DE"    // XFRA:XDEV
 };
 
 function corsHeaders(origin = "*") {
@@ -22,7 +26,7 @@ function corsHeaders(origin = "*") {
 async function fetchChartQuote(yfSymbol) {
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(
     yfSymbol
-  )}?interval=1d&range=5d`;
+  )}?interval=1d&range=1y`;
 
   const res = await fetch(url, {
     headers: {
@@ -35,7 +39,17 @@ async function fetchChartQuote(yfSymbol) {
   const data = await res.json();
   const result = data?.chart?.result?.[0];
   const meta = result?.meta;
+  const timestamps = result?.timestamp || [];
   const closes = result?.indicators?.quote?.[0]?.close || [];
+
+  const history = {};
+  for (let i = 0; i < timestamps.length; i++) {
+    const px = Number(closes[i]);
+    if (!Number.isFinite(px) || px <= 0) continue;
+    const iso = new Date(timestamps[i] * 1000).toISOString().slice(0, 10);
+    history[iso] = px;
+  }
+
   const lastClose = [...closes].reverse().find((v) => Number.isFinite(Number(v)));
   const price = Number(meta?.regularMarketPrice ?? lastClose);
 
@@ -43,7 +57,8 @@ async function fetchChartQuote(yfSymbol) {
   return {
     price,
     currency: meta?.currency || null,
-    providerSymbol: yfSymbol
+    providerSymbol: yfSymbol,
+    history
   };
 }
 

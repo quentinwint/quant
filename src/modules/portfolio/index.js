@@ -132,6 +132,36 @@ export function mountPortfolioModule(
   container.querySelector("#btnImportCsvTrigger")?.addEventListener("click", () => {
     container.querySelector("#csvOpsInput")?.click();
   });
+
+    // Ajout d'une nouvelle transaction
+  container.querySelector("#addTxForm")?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.currentTarget);
+    const asset = String(fd.get("asset"));
+    const metaAsset = state.assets.find((a) => a.id === asset);
+    state.positions.push({
+      date: String(fd.get("date")),
+      asset,
+      type: fd.get("type") === "VENTE" ? "VENTE" : "ACHAT",
+      qty: Math.max(0.0001, Number(fd.get("qty")) || 0),
+      price: Math.max(0.0001, Number(fd.get("price")) || 0),
+      fx: metaAsset?.fxToEur ?? 1,
+      fee: Math.max(0, Number(fd.get("fee")) || 0)
+    });
+    onStateChange();
+  });
+
+  // Bouton Sauvegarder avec confirmation visuelle
+  container.querySelector("#btnSavePortfolio")?.addEventListener("click", (e) => {
+    const btn = e.currentTarget;
+    onStateChange();
+    const originalText = btn.textContent;
+    btn.textContent = "✓ Sauvegardé";
+    setTimeout(() => {
+      btn.textContent = originalText;
+    }, 1500);
+  });
+
 }
 
 function toIsoDate(d) {

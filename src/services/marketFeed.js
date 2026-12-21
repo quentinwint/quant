@@ -47,12 +47,16 @@ export async function refreshMarketPrices(state, workerUrl = "") {
 
     for (const a of state.assets || []) {
       const override = Number(state.manualOverrides[a.id]);
-      if (Number.isFinite(override) && override > 0) continue; // Ne pas écraser un prix privé
+      if (Number.isFinite(override) && override > 0) continue;
 
-      const price = Number(payload?.quotes?.[a.id]?.price);
+      const q = payload?.quotes?.[a.id];
+      const price = Number(q?.price);
       if (Number.isFinite(price) && price > 0) {
         a.currentPrice = price;
         state.priceHistory[a.id] = state.priceHistory[a.id] || {};
+        if (q.history && typeof q.history === "object") {
+          Object.assign(state.priceHistory[a.id], q.history);
+        }
         state.priceHistory[a.id][today] = price;
         updated++;
       }

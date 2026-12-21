@@ -194,6 +194,8 @@ export function renderAssetModal(holding, priceHistory, manualOverride, ui) {
 
 export function renderJournalCard(positions, assets, ui) {
   const assetMap = new Map(assets.map((a) => [a.id, a]));
+  const today = new Date().toISOString().slice(0, 10);
+
   return `
     <div class="card">
       <div class="hero-top" style="margin-bottom:12px;">
@@ -201,7 +203,8 @@ export function renderJournalCard(positions, assets, ui) {
           <h2 style="margin:0; font-size:17px;">Journal d'opérations</h2>
           <p class="hero-label" style="margin-top:2px;">${positions.length} opération(s) · Frais en EUR éditables inline</p>
         </div>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          <button type="button" class="range-btn active" id="btnSavePortfolio">💾 Sauvegarder</button>
           <button type="button" class="range-btn active" id="btnExportOpsCsv">Export CSV</button>
           <button type="button" class="range-btn active" id="btnExportStateJson">Export JSON</button>
           <button type="button" class="range-btn active" id="btnImportCsvTrigger">Import CSV</button>
@@ -209,6 +212,39 @@ export function renderJournalCard(positions, assets, ui) {
           <input type="file" id="csvOpsInput" accept=".csv,.txt" style="display:none" />
         </div>
       </div>
+
+      <form id="addTxForm" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(110px, 1fr)); gap:8px; align-items:end; margin-bottom:14px; padding:12px; background:var(--bg-subtle); border-radius:10px;">
+        <label style="display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--text-muted);">
+          Date
+          <input type="date" name="date" value="${today}" required style="padding:6px 8px; border-radius:6px; border:1px solid var(--border); background:var(--bg-surface); color:var(--text-main);" />
+        </label>
+        <label style="display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--text-muted);">
+          Sens
+          <select name="type" style="padding:6px 8px; border-radius:6px; border:1px solid var(--border); background:var(--bg-surface); color:var(--text-main);">
+            <option value="ACHAT">ACHAT</option>
+            <option value="VENTE">VENTE</option>
+          </select>
+        </label>
+        <label style="display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--text-muted);">
+          Actif
+          <select name="asset" style="padding:6px 8px; border-radius:6px; border:1px solid var(--border); background:var(--bg-surface); color:var(--text-main);">
+            ${assets.map((a) => `<option value="${a.id}">${a.id}</option>`).join("")}
+          </select>
+        </label>
+        <label style="display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--text-muted);">
+          Qté
+          <input type="number" name="qty" step="any" min="0.0001" placeholder="1" required style="padding:6px 8px; border-radius:6px; border:1px solid var(--border); background:var(--bg-surface); color:var(--text-main);" />
+        </label>
+        <label style="display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--text-muted);">
+          Prix unitaire
+          <input type="number" name="price" step="any" min="0.0001" placeholder="100.00" required style="padding:6px 8px; border-radius:6px; border:1px solid var(--border); background:var(--bg-surface); color:var(--text-main);" />
+        </label>
+        <label style="display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--text-muted);">
+          Frais (€)
+          <input type="number" name="fee" step="0.01" min="0" value="0" style="padding:6px 8px; border-radius:6px; border:1px solid var(--border); background:var(--bg-surface); color:var(--text-main);" />
+        </label>
+        <button type="submit" class="range-btn active" style="height:34px; font-weight:600;">+ Ajouter</button>
+      </form>
 
       <div class="table-wrap">
         <table>
@@ -256,3 +292,4 @@ export function renderJournalCard(positions, assets, ui) {
     </div>
   `;
 }
+
