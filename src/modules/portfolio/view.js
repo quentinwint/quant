@@ -89,7 +89,12 @@ export function renderPortfolioView(container, data, ui, assets = [], positions 
                   </div>
                 </td>
                 <td class="num">${ui.fmtNative(h.price, h.currency)}</td>
-                <td class="num">${ui.fmtEur(h.costEur)}</td>
+                <td class="num">
+                  <div>${ui.fmtEur(h.costEur)}</div>
+                  <div class="row-sub" style="font-size:11.5px; color:var(--text-muted);">
+                    (${ui.fmtNative(h.pruNative, h.currency)} / part)
+                  </div>
+                </td>
                 <td class="num" style="font-weight:600;">${ui.fmtEur(h.valEur)}</td>
                 <td class="num ${h.pnlEur >= 0 ? "pos" : "neg"}">
                   ${h.pnlEur >= 0 ? "+" : ""}${ui.fmtEur(h.pnlEur)}

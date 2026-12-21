@@ -97,7 +97,6 @@ function sampleTimeline(timeline, range) {
   const endIso = timeline[timeline.length - 1].date;
   const endDate = new Date(`${endIso}T00:00:00Z`);
 
-  // 1S : exactement 7 points (1 par jour sur les 7 derniers jours)
   if (range === "1S") {
     const pts = [];
     for (let i = 6; i >= 0; i--) {
@@ -110,19 +109,20 @@ function sampleTimeline(timeline, range) {
     return pts;
   }
 
-  // 1A : exactement 12 points (1 par mois sur les 12 derniers mois)
   if (range === "1A") {
     const pts = [];
     for (let i = 11; i >= 0; i--) {
       const d = new Date(Date.UTC(endDate.getUTCFullYear(), endDate.getUTCMonth() - i, 1));
-      const iso = i === 0 ? endIso : toIsoDate(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)));
+      const iso =
+        i === 0
+          ? endIso
+          : toIsoDate(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)));
       const src = lookup(iso);
       pts.push({ ...src, date: iso.slice(0, 7) });
     }
     return pts;
   }
 
-  // 1M : ~30 points journaliers
   if (range === "1M") {
     const cutoff = new Date(endDate);
     cutoff.setUTCDate(endDate.getUTCDate() - 29);
@@ -130,7 +130,6 @@ function sampleTimeline(timeline, range) {
     return timeline.filter((pt) => pt.date >= cutoffIso);
   }
 
-  // YTD : depuis le 1er janvier (échantillonné par mois si > 45 jours)
   if (range === "YTD") {
     const ytdStart = `${endDate.getUTCFullYear()}-01-01`;
     const filtered = timeline.filter((pt) => pt.date >= ytdStart);
@@ -140,7 +139,6 @@ function sampleTimeline(timeline, range) {
     return [...byMonth.values()];
   }
 
-  // All : par mois si > 60 jours, sinon journalier
   if (timeline.length <= 60) return timeline;
   const byMonth = new Map();
   for (const pt of timeline) byMonth.set(pt.date.slice(0, 7), pt);
@@ -160,6 +158,17 @@ function drawChart(timeline, ui) {
   const accent = styles.getPropertyValue("--accent").trim() || "#2563eb";
   const muted = styles.getPropertyValue("--text-muted").trim() || "#64748b";
   const border = styles.getPropertyValue("--border").trim() || "#e5e7eb";
+  const isValueMode = ui.mode === "value";
+
+  const yScale = {
+    grid: { color: border },
+    ticks: { color: muted }
+  };
+
+  if (isValueMode) {
+    yScale.beginAtZero = true;
+    yScale.min = 0;
+  }
 
   chartInstance = new window.Chart(canvas.getContext("2d"), {
     type: "line",
@@ -167,8 +176,8 @@ function drawChart(timeline, ui) {
       labels: points.map((p) => p.date),
       datasets: [
         {
-          label: ui.mode === "pnl" ? "Profit / perte (EUR)" : "Valeur (EUR)",
-          data: points.map((p) => (ui.mode === "pnl" ? p.pnlEur : p.valueEur)),
+          label: isValueMode ? "Valeur (EUR)" : "Profit / perte (EUR)",
+          data: points.map((p) => (isValueMode ? p.valueEur : p.pnlEur)),
           borderColor: accent,
           backgroundColor: "rgba(37, 99, 235, 0.08)",
           fill: true,
@@ -208,10 +217,7 @@ function drawChart(timeline, ui) {
           grid: { display: false },
           ticks: { color: muted, autoSkip: true, maxTicksLimit: 12 }
         },
-        y: {
-          grid: { color: border },
-          ticks: { color: muted }
-        }
+        y: yScale
       }
     }
   });
