@@ -6,6 +6,8 @@ import { mountPortfolioModule } from "../modules/portfolio/index.js";
 import { refreshMarketPrices } from "../services/marketFeed.js";
 import { mountMonteCarloModule } from "../modules/montecarlo/index.js";
 import { mountRebalanceModule } from "../modules/rebalance/index.js";
+import { mountOptimizerModule } from "../modules/optimizer/index.js";
+
 
 
 const WORKER_URL = "https://quantlab-market-proxy.quentinwint.workers.dev";
@@ -89,6 +91,8 @@ function mount() {
           <button class="nav-item ${ui.tab === "allocation" ? "active" : ""}" data-tab="allocation">Répartition</button>
           <button class="nav-item ${ui.tab === "montecarlo" ? "active" : ""}" data-tab="montecarlo">Monte Carlo</button>
           <button class="nav-item ${ui.tab === "rebalance" ? "active" : ""}" data-tab="rebalance">Rebalancements</button>
+          <button class="nav-item ${ui.tab === "optimizer" ? "active" : ""}" data-tab="optimizer">Optimisation</button>
+
 
         </nav>
         <button id="themeBtn" class="pill-theme">${ui.theme === "dark" ? "☀ Thème clair" : "🌙 Thème sombre"}</button>
@@ -119,6 +123,10 @@ function mount() {
     mountMonteCarloModule(host, state, ui, onChange);
   } else if (ui.tab === "rebalance") {
     mountRebalanceModule(host, state, ui, onChange);
+    
+  } else if (ui.tab === "optimizer") {
+    mountOptimizerModule(host, state, ui, onChange);
+
 
   } else {
     mountPortfolioModule(host, state, ui, onChange, handleReset, syncPrices, {

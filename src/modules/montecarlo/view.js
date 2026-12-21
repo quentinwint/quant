@@ -5,7 +5,7 @@ export function renderMonteCarloView(container, params, stats, ui) {
       <div class="hero-top" style="margin-bottom:14px;">
         <div>
           <h2 style="margin:0; font-size:18px;">Simulation Monte Carlo</h2>
-          <p class="hero-label" style="margin-top:2px;">Mouvement brownien géométrique calibré sur le portefeuille</p>
+          <p class="hero-label" style="margin-top:2px;">Mouvement brownien géométrique · Valeurs continues · Jusqu'à 50 000 trajectoires</p>
         </div>
         <button type="button" class="range-btn active" id="btnRunMc">↻ Relancer simulation</button>
       </div>
@@ -13,27 +13,27 @@ export function renderMonteCarloView(container, params, stats, ui) {
       <form id="mcForm" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:10px; align-items:end; margin-bottom:16px; padding:12px; background:var(--bg-subtle); border-radius:10px;">
         <label style="display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--text-muted);">
           Horizon (années)
-          <input type="number" name="years" min="1" max="40" step="1" value="${params.years}"
+          <input type="number" name="years" min="1" max="50" step="any" value="${params.years}"
             style="padding:6px 8px; border-radius:6px; border:1px solid var(--border); background:var(--bg-surface); color:var(--text-main);" />
         </label>
         <label style="display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--text-muted);">
-          Trajectoires
-          <input type="number" name="paths" min="50" max="2000" step="50" value="${params.paths}"
+          Trajectoires (max 50 000)
+          <input type="number" name="paths" min="50" max="50000" step="100" value="${params.paths}"
             style="padding:6px 8px; border-radius:6px; border:1px solid var(--border); background:var(--bg-surface); color:var(--text-main);" />
         </label>
         <label style="display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--text-muted);">
           Rendement ann. μ (%)
-          <input type="number" name="muPct" step="0.5" value="${params.muPct}"
+          <input type="number" name="muPct" step="any" value="${params.muPct}"
             style="padding:6px 8px; border-radius:6px; border:1px solid var(--border); background:var(--bg-surface); color:var(--text-main);" />
         </label>
         <label style="display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--text-muted);">
           Volatilité ann. σ (%)
-          <input type="number" name="sigmaPct" min="0.5" step="0.5" value="${params.sigmaPct}"
+          <input type="number" name="sigmaPct" min="0.01" step="any" value="${params.sigmaPct}"
             style="padding:6px 8px; border-radius:6px; border:1px solid var(--border); background:var(--bg-surface); color:var(--text-main);" />
         </label>
         <label style="display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--text-muted);">
           Apport mensuel (€)
-          <input type="number" name="monthlyContrib" min="0" step="50" value="${params.monthlyContrib}"
+          <input type="number" name="monthlyContrib" min="0" step="any" value="${params.monthlyContrib}"
             style="padding:6px 8px; border-radius:6px; border:1px solid var(--border); background:var(--bg-surface); color:var(--text-main);" />
         </label>
         <button type="submit" class="range-btn active" style="height:34px; font-weight:600;">Appliquer</button>
