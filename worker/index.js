@@ -19,6 +19,34 @@ function corsHeaders(origin = "*") {
   };
 }
 
+async function fetchChartQuote(yfSymbol) {
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(
+    yfSymbol
+  )}?interval=1d&range=5d`;
+
+  const res = await fetch(url, {
+    headers: {
+      "User-Agent": "Mozilla/5.0 QuantLabWorker/1.0",
+      Accept: "application/json"
+    }
+  });
+
+  if (!res.ok) return null;
+  const data = await res.json();
+  const result = data?.chart?.result?.[0];
+  const meta = result?.meta;
+  const closes = result?.indicators?.quote?.[0]?.close || [];
+  const lastClose = [...closes].reverse().find((v) => Number.isFinite(Number(v)));
+  const price = Number(meta?.regularMarketPrice ?? lastClose);
+
+  if (!Number.isFinite(price) || price <= 0) return null;
+  return {
+    price,
+    currency: meta?.currency || null,
+    providerSymbol: yfSymbol
+  };
+}
+
 export default {
   async fetch(request, env, ctx) {
     const origin = request.headers.get("Origin") || "*";
@@ -38,7 +66,7 @@ export default {
     const cacheKey = new Request(url.toString(), { method: "GET" });
     const cache = caches.default;
     const cached = await cache.match(cacheKey);
-    if (cached) {
+    if (cached && url.searchParams.get("nocache") !== "1") {
       const headers = new Headers(cached.headers);
       headers.set("Access-Control-Allow-Origin", origin);
       headers.set("X-Cache", "HIT");
@@ -50,54 +78,23 @@ export default {
       .map((s) => s.trim().toUpperCase())
       .filter(Boolean);
 
-    const reverseMap = new Map();
-    const yahooSymbols = new Set(["EURUSD=X"]);
-
-    for (const sym of rawSymbols) {
-      const mapped = SYMBOL_MAP[sym] || sym;
-      reverseMap.set(mapped, sym);
-      yahooSymbols.add(mapped);
-    }
-
     const quotes = {};
     let usdEur = null;
 
-    try {
-      const yfUrl = `https://query1.finance.yahoo.com/v7/finance/quote?symbols=${encodeURIComponent(
-        [...yahooSymbols].join(",")
-      )}`;
-      const yfRes = await fetch(yfUrl, {
-        headers: {
-          "User-Agent": "Mozilla/5.0 QuantLabWorker/1.0",
-          Accept: "application/json"
-        }
-      });
-
-      if (yfRes.ok) {
-        const data = await yfRes.json();
-        const results = data?.quoteResponse?.result || [];
-
-        for (const item of results) {
-          const yfSym = item.symbol;
-          const price = Number(item.regularMarketPrice);
-          if (!Number.isFinite(price) || price <= 0) continue;
-
-          if (yfSym === "EURUSD=X") {
-            usdEur = 1 / price;
-            continue;
-          }
-
-          const appSym = reverseMap.get(yfSym) || yfSym;
-          quotes[appSym] = {
-            price,
-            currency: item.currency || null,
-            providerSymbol: yfSym
-          };
-        }
-      }
-    } catch {
-      // Repli silencieux : le front conserve ses derniers prix connus
+    const fxQuote = await fetchChartQuote("EURUSD=X");
+    if (fxQuote?.price > 0) {
+      usdEur = 1 / fxQuote.price;
     }
+
+    await Promise.all(
+      rawSymbols.map(async (sym) => {
+        const yfSym = SYMBOL_MAP[sym] || sym;
+        const q = await fetchChartQuote(yfSym);
+        if (q) {
+          quotes[sym] = q;
+        }
+      })
+    );
 
     const payload = {
       timestamp: new Date().toISOString(),
