@@ -3,7 +3,7 @@ import { loadPortfolioState, resetPortfolioState, savePortfolioState } from "../
 import { mountPortfolioModule } from "../modules/portfolio/index.js";
 import { refreshMarketPrices } from "../services/marketFeed.js";
 
-const WORKER_URL = ""; // Renseigne ici l'URL de ton Worker Cloudflare quand il est déployé
+const WORKER_URL = "https://quantlab-market-proxy.quentinwint.workers.dev";
 
 const DEFAULT_STATE = {
   assets: [
