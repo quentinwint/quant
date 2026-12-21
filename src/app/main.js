@@ -4,6 +4,9 @@ import { mountAllocationModule } from "../modules/allocation/index.js";
 import { mountBenchmarkModule } from "../modules/benchmark/index.js";
 import { mountPortfolioModule } from "../modules/portfolio/index.js";
 import { refreshMarketPrices } from "../services/marketFeed.js";
+import { mountMonteCarloModule } from "../modules/montecarlo/index.js";
+import { mountRebalanceModule } from "../modules/rebalance/index.js";
+
 
 const WORKER_URL = "https://quantlab-market-proxy.quentinwint.workers.dev";
 
@@ -84,6 +87,9 @@ function mount() {
           <button class="nav-item ${ui.tab === "portfolio" ? "active" : ""}" data-tab="portfolio">Mon Portefeuille</button>
           <button class="nav-item ${ui.tab === "benchmark" ? "active" : ""}" data-tab="benchmark">Benchmark</button>
           <button class="nav-item ${ui.tab === "allocation" ? "active" : ""}" data-tab="allocation">Répartition</button>
+          <button class="nav-item ${ui.tab === "montecarlo" ? "active" : ""}" data-tab="montecarlo">Monte Carlo</button>
+          <button class="nav-item ${ui.tab === "rebalance" ? "active" : ""}" data-tab="rebalance">Rebalancements</button>
+
         </nav>
         <button id="themeBtn" class="pill-theme">${ui.theme === "dark" ? "☀ Thème clair" : "🌙 Thème sombre"}</button>
       </aside>
@@ -108,6 +114,12 @@ function mount() {
     mountBenchmarkModule(host, state, ui, onChange);
   } else if (ui.tab === "allocation") {
     mountAllocationModule(host, state, ui, onChange);
+
+  } else if (ui.tab === "montecarlo") {
+    mountMonteCarloModule(host, state, ui, onChange);
+  } else if (ui.tab === "rebalance") {
+    mountRebalanceModule(host, state, ui, onChange);
+
   } else {
     mountPortfolioModule(host, state, ui, onChange, handleReset, syncPrices, {
       isSyncing,
