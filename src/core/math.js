@@ -33,6 +33,21 @@ function getPriceAtDate(assetId, dateStr, priceHistory, fallbackPrice) {
     : 0;
 }
 
+function getFxAtDate(currency, dateStr, fxHistory, fallbackFx) {
+  if (!currency || currency === "EUR") return 1;
+  if (currency === "USD" && fxHistory && typeof fxHistory === "object") {
+    if (Number.isFinite(Number(fxHistory[dateStr]))) return Number(fxHistory[dateStr]);
+    const dates = Object.keys(fxHistory).sort();
+    let lastValid = null;
+    for (const d of dates) {
+      if (d <= dateStr && Number.isFinite(Number(fxHistory[d]))) lastValid = Number(fxHistory[d]);
+      if (d > dateStr) break;
+    }
+    if (lastValid !== null) return lastValid;
+  }
+  return Number.isFinite(Number(fallbackFx)) && Number(fallbackFx) > 0 ? Number(fallbackFx) : 1;
+}
+
 export function computeRiskMetrics(timeline) {
   if (!timeline || timeline.length < 2) {
     return { volatilityAnn: 0, maxDrawdown: 0, sharpeLike: 0 };
@@ -153,7 +168,7 @@ export function computeMWR(positions, assets, currentValueEur, asOfDateStr) {
   return Number.isFinite(r) ? r : 0;
 }
 
-export function computePortfolioSummary(positions, assets, priceHistory = {}) {
+export function computePortfolioSummary(positions, assets, priceHistory = {}, fxHistory = {}) {
   const assetMap = new Map(assets.map((a) => [a.id, a]));
   const sorted = [...positions].sort((a, b) => String(a.date).localeCompare(String(b.date)));
 
@@ -250,7 +265,8 @@ export function computePortfolioSummary(positions, assets, priceHistory = {}) {
       if (h.qty <= 1e-9) return sum;
       const fallback = curDate === today && h.priceNow > 0 ? h.priceNow : h.lastTxPrice;
       const px = getPriceAtDate(h.id, curDate, priceHistory, fallback);
-      return sum + h.qty * px * h.fxNow;
+      const fxDay = curDate === today ? h.fxNow : getFxAtDate(h.currency, curDate, fxHistory, h.fxNow);
+      return sum + h.qty * px * fxDay;
     }, 0);
 
     const investedEur = Math.max(0, netInvestedEur);

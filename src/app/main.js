@@ -1,5 +1,7 @@
 // src/app/main.js
 import { loadPortfolioState, resetPortfolioState, savePortfolioState } from "../core/storage.js";
+import { mountAllocationModule } from "../modules/allocation/index.js";
+import { mountBenchmarkModule } from "../modules/benchmark/index.js";
 import { mountPortfolioModule } from "../modules/portfolio/index.js";
 import { refreshMarketPrices } from "../services/marketFeed.js";
 
@@ -30,13 +32,17 @@ const DEFAULT_STATE = {
     SPCX: 107.0,
     ANT: 95.525
   },
-  priceHistory: {}
+  benchmarkId: "IWDA",
+  allocationTargets: {},
+  priceHistory: {},
+  fxHistory: {}
 };
 
 let state = loadPortfolioState(DEFAULT_STATE);
 let isSyncing = false;
 
 const ui = {
+  tab: "portfolio",
   theme: localStorage.getItem("ql_theme") || "dark",
   range: "All",
   mode: "value",
@@ -60,7 +66,7 @@ async function syncPrices() {
   if (isSyncing) return;
   isSyncing = true;
   mount();
-  const res = await refreshMarketPrices(state, WORKER_URL);
+  const res = await refreshMarketPrices(state, WORKER_URL, ["IWDA", "MSE", "JEDI", "XDEV"]);
   isSyncing = false;
   savePortfolioState(state);
   mount();
@@ -75,7 +81,9 @@ function mount() {
       <aside class="sidebar">
         <div class="brand">QuantLab</div>
         <nav>
-          <button class="nav-item active">Mon Portefeuille</button>
+          <button class="nav-item ${ui.tab === "portfolio" ? "active" : ""}" data-tab="portfolio">Mon Portefeuille</button>
+          <button class="nav-item ${ui.tab === "benchmark" ? "active" : ""}" data-tab="benchmark">Benchmark</button>
+          <button class="nav-item ${ui.tab === "allocation" ? "active" : ""}" data-tab="allocation">Répartition</button>
         </nav>
         <button id="themeBtn" class="pill-theme">${ui.theme === "dark" ? "☀ Thème clair" : "🌙 Thème sombre"}</button>
       </aside>
@@ -83,21 +91,29 @@ function mount() {
     </div>
   `;
 
-  mountPortfolioModule(
-    document.getElementById("viewHost"),
-    state,
-    ui,
-    () => {
-      savePortfolioState(state);
+  root.querySelectorAll("[data-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      ui.tab = btn.dataset.tab;
       mount();
-    },
-    handleReset,
-    syncPrices,
-    {
+    });
+  });
+
+  const host = document.getElementById("viewHost");
+  const onChange = () => {
+    savePortfolioState(state);
+    mount();
+  };
+
+  if (ui.tab === "benchmark") {
+    mountBenchmarkModule(host, state, ui, onChange);
+  } else if (ui.tab === "allocation") {
+    mountAllocationModule(host, state, ui, onChange);
+  } else {
+    mountPortfolioModule(host, state, ui, onChange, handleReset, syncPrices, {
       isSyncing,
       lastPriceSync: state.lastPriceSync
-    }
-  );
+    });
+  }
 
   document.getElementById("themeBtn").addEventListener("click", () => {
     ui.theme = ui.theme === "dark" ? "light" : "dark";

@@ -4,6 +4,7 @@ import { exportPositionsToCsv, exportStateToJson, parseOperationsCsv } from "../
 import { renderAssetModal, renderPortfolioView } from "./view.js";
 
 let chartInstance = null;
+let assetModalChart = null;
 
 export function mountPortfolioModule(
   container,
@@ -15,7 +16,8 @@ export function mountPortfolioModule(
   meta = {}
 ) {
   const priceHistory = state.priceHistory || {};
-  const summary = computePortfolioSummary(state.positions, state.assets, priceHistory);
+  const fxHistory = state.fxHistory || {};
+  const summary = computePortfolioSummary(state.positions, state.assets, priceHistory, fxHistory);
   renderPortfolioView(container, summary, ui, state.assets, state.positions, meta);
 
   drawChart(summary.timeline, ui);
@@ -52,7 +54,57 @@ export function mountPortfolioModule(
       ui
     );
 
+    const series = state.priceHistory?.[assetId] || {};
+    const entries = Object.entries(series).sort((a, b) => a[0].localeCompare(b[0])).slice(-90);
+    const canvas = host.querySelector("#assetDetailChart");
+    if (assetModalChart) {
+      assetModalChart.destroy();
+      assetModalChart = null;
+    }
+    if (canvas && window.Chart && entries.length) {
+      assetModalChart = new window.Chart(canvas.getContext("2d"), {
+        type: "line",
+        data: {
+          labels: entries.map(([d]) => d),
+          datasets: [
+            {
+              label: `Cours (${holding.currency})`,
+              data: entries.map(([, px]) => Number(px)),
+              borderColor: "#2563eb",
+              borderWidth: 2,
+              pointRadius: 0,
+              tension: 0.12
+            },
+            {
+              label: "PRU",
+              data: entries.map(() => holding.pruNative),
+              borderColor: "#64748b",
+              borderDash: [4, 4],
+              borderWidth: 1.5,
+              pointRadius: 0
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: "index", intersect: false },
+          plugins: {
+            legend: { position: "bottom", labels: { usePointStyle: true, pointStyle: "line" } }
+          },
+          scales: {
+            x: { grid: { display: false }, ticks: { maxTicksLimit: 5 } },
+            y: { position: "right" }
+          }
+        }
+      });
+    }
+
     const close = () => {
+      if (assetModalChart) {
+        assetModalChart.destroy();
+        assetModalChart = null;
+      }
       host.innerHTML = "";
     };
 
@@ -191,7 +243,6 @@ function drawChart(timeline, ui) {
     chartInstance = null;
   }
 
-  // On conserve la granularité journalière pour le survol même en All / 1A
   const points = filterDailyByRange(timeline, ui.range);
   const styles = getComputedStyle(document.documentElement);
   const accent = styles.getPropertyValue("--accent").trim() || "#2563eb";

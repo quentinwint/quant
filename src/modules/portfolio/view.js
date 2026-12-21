@@ -78,7 +78,7 @@ export function renderPortfolioView(container, data, ui, assets = [], positions 
       <div class="kpi-cell">
         <div class="kpi-title">Active return</div>
         <div class="kpi-main" style="color:var(--text-muted);">—</div>
-        <div class="kpi-sub" style="color:var(--text-muted);">Benchmark non défini</div>
+        <div class="kpi-sub" style="color:var(--text-muted);">Voir onglet Benchmark</div>
       </div>
       <div class="kpi-cell">
         <div class="kpi-title">Net invested capital</div>
@@ -191,6 +191,10 @@ export function renderAssetModal(holding, priceHistory, manualOverride, ui) {
               ${holding.pnlEur >= 0 ? "+" : ""}${ui.fmtEur(holding.pnlEur)} (${ui.fmtPct(holding.pnlPct)})
             </div>
           </div>
+        </div>
+
+        <div class="chart-wrap" style="height:190px; margin-bottom:12px;">
+          <canvas id="assetDetailChart"></canvas>
         </div>
 
         <form id="overridePriceForm" style="display:flex; gap:8px; align-items:center; margin-bottom:14px;">

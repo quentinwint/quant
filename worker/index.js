@@ -1,17 +1,17 @@
 // worker/index.js
-const CACHE_TTL_SECONDS = 300; // 5 min pour limiter les appels
+const CACHE_TTL_SECONDS = 300;
 
 const SYMBOL_MAP = {
-  JEDI: "JEDI.PA",   // XPAR:JEDI
-  SPCX: "SPCX",      // XNAS:SPCX
-  MSE: "MSE.PA",     // XPAR:MSE
-  IWDA: "EUNL.DE",   // XFRA:EUNL
+  JEDI: "JEDI.PA",
+  SPCX: "SPCX",
+  MSE: "MSE.PA",
+  IWDA: "EUNL.DE",
   EUNL: "EUNL.DE",
-  ANT: "ANT",        // XNAS:ANT
-  "5MVL": "5MVL.DE", // XFRA:5MVL
-  IEVL: "CEMS.DE",   // XFRA:CEMS
+  ANT: "ANT",
+  "5MVL": "5MVL.DE",
+  IEVL: "CEMS.DE",
   CEMS: "CEMS.DE",
-  XDEV: "XDEV.DE"    // XFRA:XDEV
+  XDEV: "XDEV.DE"
 };
 
 function corsHeaders(origin = "*") {
@@ -52,8 +52,8 @@ async function fetchChartQuote(yfSymbol) {
 
   const lastClose = [...closes].reverse().find((v) => Number.isFinite(Number(v)));
   const price = Number(meta?.regularMarketPrice ?? lastClose);
-
   if (!Number.isFinite(price) || price <= 0) return null;
+
   return {
     price,
     currency: meta?.currency || null,
@@ -65,7 +65,6 @@ async function fetchChartQuote(yfSymbol) {
 export default {
   async fetch(request, env, ctx) {
     const origin = request.headers.get("Origin") || "*";
-
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: corsHeaders(origin) });
     }
@@ -95,25 +94,27 @@ export default {
 
     const quotes = {};
     let usdEur = null;
+    const fxHistory = {};
 
     const fxQuote = await fetchChartQuote("EURUSD=X");
     if (fxQuote?.price > 0) {
       usdEur = 1 / fxQuote.price;
+      for (const [d, eurusd] of Object.entries(fxQuote.history || {})) {
+        if (Number(eurusd) > 0) fxHistory[d] = 1 / Number(eurusd);
+      }
     }
 
     await Promise.all(
       rawSymbols.map(async (sym) => {
         const yfSym = SYMBOL_MAP[sym] || sym;
         const q = await fetchChartQuote(yfSym);
-        if (q) {
-          quotes[sym] = q;
-        }
+        if (q) quotes[sym] = q;
       })
     );
 
     const payload = {
       timestamp: new Date().toISOString(),
-      fx: { USD_EUR: usdEur },
+      fx: { USD_EUR: usdEur, history: fxHistory },
       quotes
     };
 
