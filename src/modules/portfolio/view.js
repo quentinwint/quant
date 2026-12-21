@@ -1,17 +1,28 @@
 // src/modules/portfolio/view.js
-export function renderPortfolioView(container, data, ui, assets = [], positions = []) {
+export function renderPortfolioView(container, data, ui, assets = [], positions = [], meta = {}) {
   const { totalEur, pnlEur, pnlPct, twr = 0, mwrAnnual = 0, risk = {}, holdings } = data;
   const isPos = pnlEur >= 0;
   const volAnn = risk.volatilityAnn ?? 0;
   const maxDd = risk.maxDrawdown ?? 0;
   const sharpeLike = risk.sharpeLike ?? 0;
+  const syncLabel = meta.lastPriceSync
+    ? `Sync : ${new Date(meta.lastPriceSync).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}`
+    : "Cours locaux";
 
   container.innerHTML = `
     <div class="card">
-      <div class="range-bar">
-        ${["All", "YTD", "1A", "1M", "1S"].map((r) => `
-          <button class="range-btn ${ui.range === r ? "active" : ""}" data-range="${r}">${r}</button>
-        `).join("")}
+      <div class="range-bar" style="justify-content:space-between; align-items:center;">
+        <div style="display:flex; flex-wrap:wrap; gap:6px;">
+          ${["All", "YTD", "1A", "1M", "1S"].map((r) => `
+            <button class="range-btn ${ui.range === r ? "active" : ""}" data-range="${r}">${r}</button>
+          `).join("")}
+        </div>
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span class="hero-label" style="margin:0;">${syncLabel}</span>
+          <button type="button" class="range-btn active" id="btnRefreshPrices" ${meta.isSyncing ? "disabled" : ""}>
+            ${meta.isSyncing ? "Chargement..." : "↻ Recharger prix"}
+          </button>
+        </div>
       </div>
 
       <div class="hero-top">
@@ -61,7 +72,7 @@ export function renderPortfolioView(container, data, ui, assets = [], positions 
       <div class="hero-top" style="margin-bottom:10px;">
         <div>
           <h2 style="margin:0; font-size:17px;">Investissements</h2>
-          <p class="hero-label" style="margin-top:2px;">Positions actives · Valorisation en EUR</p>
+          <p class="hero-label" style="margin-top:2px;">Cliquez sur une ligne pour voir le cours et l'historique</p>
         </div>
       </div>
 
@@ -78,7 +89,7 @@ export function renderPortfolioView(container, data, ui, assets = [], positions 
           </thead>
           <tbody>
             ${holdings.map((h) => `
-              <tr>
+              <tr class="clickable-row" data-asset-id="${h.id}">
                 <td>
                   <div class="row-title">
                     <span class="badge-ticker">${h.id.slice(0, 4)}</span>
@@ -107,6 +118,77 @@ export function renderPortfolioView(container, data, ui, assets = [], positions 
     </div>
 
     ${renderJournalCard(positions, assets, ui)}
+    <div id="assetModalHost"></div>
+  `;
+}
+
+export function renderAssetModal(holding, priceHistory, manualOverride, ui) {
+  if (!holding) return "";
+  const series = priceHistory?.[holding.id] || {};
+  const entries = Object.entries(series).sort((a, b) => a[0].localeCompare(b[0])).slice(-10);
+
+  return `
+    <div class="modal-backdrop" id="assetModalBackdrop">
+      <div class="modal-card" role="dialog" aria-modal="true">
+        <div class="modal-head">
+          <div>
+            <h3 style="margin:0; font-size:18px;">${holding.name}</h3>
+            <p class="hero-label" style="margin:2px 0 0;">${holding.id} · Devise ${holding.currency}</p>
+          </div>
+          <button type="button" class="range-btn" id="btnCloseAssetModal">✕</button>
+        </div>
+
+        <div class="modal-grid">
+          <div class="modal-stat">
+            <div class="hero-label">Cours actuel</div>
+            <div style="font-size:18px; font-weight:700;">${ui.fmtNative(holding.price, holding.currency)}</div>
+          </div>
+          <div class="modal-stat">
+            <div class="hero-label">PRU unitaire</div>
+            <div style="font-size:18px; font-weight:700;">${ui.fmtNative(holding.pruNative, holding.currency)}</div>
+          </div>
+          <div class="modal-stat">
+            <div class="hero-label">Taux FX vers EUR</div>
+            <div style="font-weight:600;">${Number(holding.fxNow || 1).toFixed(4)}</div>
+          </div>
+          <div class="modal-stat">
+            <div class="hero-label">Profit / perte</div>
+            <div class="${holding.pnlEur >= 0 ? "pos" : "neg"}" style="font-weight:700;">
+              ${holding.pnlEur >= 0 ? "+" : ""}${ui.fmtEur(holding.pnlEur)} (${ui.fmtPct(holding.pnlPct)})
+            </div>
+          </div>
+        </div>
+
+        <form id="overridePriceForm" style="display:flex; gap:8px; align-items:center; margin-bottom:14px;">
+          <input
+            type="number"
+            step="any"
+            min="0"
+            name="overridePrice"
+            placeholder="Prix manuel (${holding.currency})"
+            value="${manualOverride ? manualOverride : ""}"
+            style="flex:1; padding:8px 10px; border-radius:8px; border:1px solid var(--border); background:var(--bg-subtle); color:var(--text-main);"
+          />
+          <button type="submit" class="range-btn active">Enregistrer</button>
+          <button type="button" class="range-btn" id="btnClearOverride">Auto</button>
+        </form>
+
+        <div>
+          <div class="hero-label" style="margin-bottom:6px;">Derniers points d'historique</div>
+          ${
+            entries.length
+              ? `<div style="display:flex; flex-wrap:wrap; gap:6px;">
+                  ${entries.map(([d, px]) => `
+                    <span class="range-btn" style="background:var(--bg-subtle); cursor:default;">
+                      ${d} : <strong>${ui.fmtNative(Number(px), holding.currency)}</strong>
+                    </span>
+                  `).join("")}
+                </div>`
+              : `<p class="hero-label" style="margin:0;">Aucun historique enregistré pour ce titre.</p>`
+          }
+        </div>
+      </div>
+    </div>
   `;
 }
 

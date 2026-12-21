@@ -1,29 +1,87 @@
 // src/modules/portfolio/index.js
 import { computePortfolioSummary } from "../../core/math.js";
 import { exportPositionsToCsv, exportStateToJson, parseOperationsCsv } from "../../core/storage.js";
-import { renderPortfolioView } from "./view.js";
+import { renderAssetModal, renderPortfolioView } from "./view.js";
 
 let chartInstance = null;
 
-export function mountPortfolioModule(container, state, ui, onStateChange, onReset) {
+export function mountPortfolioModule(
+  container,
+  state,
+  ui,
+  onStateChange,
+  onReset,
+  onRefreshPrices,
+  meta = {}
+) {
   const priceHistory = state.priceHistory || {};
   const summary = computePortfolioSummary(state.positions, state.assets, priceHistory);
-  renderPortfolioView(container, summary, ui, state.assets, state.positions);
+  renderPortfolioView(container, summary, ui, state.assets, state.positions, meta);
 
   drawChart(summary.timeline, ui);
 
   container.querySelectorAll("[data-range]").forEach((btn) => {
     btn.addEventListener("click", () => {
       ui.range = btn.dataset.range;
-      mountPortfolioModule(container, state, ui, onStateChange, onReset);
+      mountPortfolioModule(container, state, ui, onStateChange, onReset, onRefreshPrices, meta);
     });
   });
 
   container.querySelectorAll("[data-mode]").forEach((btn) => {
     btn.addEventListener("click", () => {
       ui.mode = btn.dataset.mode;
-      mountPortfolioModule(container, state, ui, onStateChange, onReset);
+      mountPortfolioModule(container, state, ui, onStateChange, onReset, onRefreshPrices, meta);
     });
+  });
+
+  // Bouton manuel de rechargement des prix
+  container.querySelector("#btnRefreshPrices")?.addEventListener("click", () => {
+    if (typeof onRefreshPrices === "function") onRefreshPrices();
+  });
+
+  // Modale de détail au clic sur un investissement
+  const openAssetModal = (assetId) => {
+    const holding = summary.holdings.find((h) => h.id === assetId);
+    if (!holding) return;
+    const host = container.querySelector("#assetModalHost");
+    if (!host) return;
+
+    state.manualOverrides = state.manualOverrides || {};
+    host.innerHTML = renderAssetModal(
+      holding,
+      state.priceHistory,
+      state.manualOverrides[assetId],
+      ui
+    );
+
+    const close = () => {
+      host.innerHTML = "";
+    };
+
+    host.querySelector("#btnCloseAssetModal")?.addEventListener("click", close);
+    host.querySelector("#assetModalBackdrop")?.addEventListener("click", (ev) => {
+      if (ev.target.id === "assetModalBackdrop") close();
+    });
+
+    host.querySelector("#overridePriceForm")?.addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      const val = Number(new FormData(ev.currentTarget).get("overridePrice"));
+      if (Number.isFinite(val) && val > 0) {
+        state.manualOverrides[assetId] = val;
+        const asset = state.assets.find((a) => a.id === assetId);
+        if (asset) asset.currentPrice = val;
+        onStateChange();
+      }
+    });
+
+    host.querySelector("#btnClearOverride")?.addEventListener("click", () => {
+      delete state.manualOverrides[assetId];
+      onStateChange();
+    });
+  };
+
+  container.querySelectorAll("[data-asset-id]").forEach((row) => {
+    row.addEventListener("click", () => openAssetModal(row.dataset.assetId));
   });
 
   const csvInput = container.querySelector("#csvOpsInput");

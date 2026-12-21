@@ -3,7 +3,7 @@ import { loadPortfolioState, resetPortfolioState, savePortfolioState } from "../
 import { mountPortfolioModule } from "../modules/portfolio/index.js";
 import { refreshMarketPrices } from "../services/marketFeed.js";
 
-const WORKER_URL = "https://quantlab-market-proxy.<ton-sous-domaine>.workers.dev";
+const WORKER_URL = ""; // Renseigne ici l'URL de ton Worker Cloudflare quand il est déployé
 
 const DEFAULT_STATE = {
   assets: [
@@ -26,28 +26,45 @@ const DEFAULT_STATE = {
     { date: "2026-08-31", asset: "XDEV", type: "ACHAT", qty: 3, price: 72.86, fx: 1.00, fee: 0 },
     { date: "2026-12-18", asset: "ANT", type: "ACHAT", qty: 4, price: 95.525, fx: 0.93, fee: 0 }
   ],
-  priceHistory: {},
   manualOverrides: {
-  SPCX: 107.0,
-  ANT: 95.525
-}
-
+    SPCX: 107.0,
+    ANT: 95.525
+  },
+  priceHistory: {}
 };
 
 let state = loadPortfolioState(DEFAULT_STATE);
+let isSyncing = false;
 
 const ui = {
   theme: localStorage.getItem("ql_theme") || "dark",
   range: "All",
   mode: "value",
-  fmtEur: (v) => new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" }).format(Number.isFinite(v) ? v : 0),
-  fmtNative: (v, ccy) => new Intl.NumberFormat("fr-FR", { style: "currency", currency: ccy || "EUR" }).format(Number.isFinite(v) ? v : 0),
+  fmtEur: (v) =>
+    new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" }).format(
+      Number.isFinite(v) ? v : 0
+    ),
+  fmtNative: (v, ccy) =>
+    new Intl.NumberFormat("fr-FR", { style: "currency", currency: ccy || "EUR" }).format(
+      Number.isFinite(v) ? v : 0
+    ),
   fmtPct: (v) => `${((Number.isFinite(v) ? v : 0) * 100).toFixed(2)} %`
 };
 
 function handleReset() {
   state = resetPortfolioState(DEFAULT_STATE);
   mount();
+}
+
+async function syncPrices() {
+  if (isSyncing) return;
+  isSyncing = true;
+  mount();
+  const res = await refreshMarketPrices(state, WORKER_URL);
+  isSyncing = false;
+  savePortfolioState(state);
+  mount();
+  return res;
 }
 
 function mount() {
@@ -74,7 +91,12 @@ function mount() {
       savePortfolioState(state);
       mount();
     },
-    handleReset
+    handleReset,
+    syncPrices,
+    {
+      isSyncing,
+      lastPriceSync: state.lastPriceSync
+    }
   );
 
   document.getElementById("themeBtn").addEventListener("click", () => {
@@ -82,14 +104,6 @@ function mount() {
     localStorage.setItem("ql_theme", ui.theme);
     mount();
   });
-}
-
-async function syncPrices() {
-  const res = await refreshMarketPrices(state, WORKER_URL);
-  if (res.updated > 0) {
-    savePortfolioState(state);
-    mount();
-  }
 }
 
 mount();
